@@ -4,6 +4,7 @@ Pantalla para realizar torneos de Texas Hold'em, con pantalla proyectada en TV.
 ## Archivos
 - `index.html`: estructura del panel del director y de la pantalla de TV
 - `styles.css`: diseño
+- `importar.js`: lectura de clientes desde Excel/CSV y validación de RUT
 - `script.js`: lógica (reloj, mesas, jugadores, ciegas y TV)
 - `supabase/torneo_clientes.sql`: tabla de clientes en la nube (se ejecuta una vez en Supabase)
 - `manifest.webmanifest`, `sw.js`, `icons/`: instalación como app y uso sin internet

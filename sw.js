@@ -4,6 +4,7 @@ const ARCHIVOS = [
   './',
   'index.html',
   'styles.css',
+  'importar.js',
   'script.js',
   'manifest.webmanifest',
   'icons/icon-192.png',

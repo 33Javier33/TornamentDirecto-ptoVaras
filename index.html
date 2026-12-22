@@ -119,11 +119,11 @@
   <!-- 3. JUGADORES -->
   <section id="view-jugadores" class="view">
     <div class="card">
-      <h2>Registrar jugador</h2>
+      <h2>Agregar jugador al torneo</h2>
       <form id="form-player" class="row">
         <div class="field">
-          <label for="p-name">Nombre / Apodo *</label>
-          <input id="p-name" type="text" placeholder="Ej: Carlos P." required />
+          <label for="p-name">Nombre, apellido o RUT *</label>
+          <input id="p-name" type="text" placeholder="Escribe para buscar entre tus clientes" autocomplete="off" required />
         </div>
         <div class="field" style="flex:0 0 160px;">
           <label for="p-stack">Fichas iniciales</label>
@@ -131,7 +131,8 @@
         </div>
         <button type="submit">+ Inscribir</button>
       </form>
-      <label id="opcion-nube" class="opcion-nube" hidden><input type="checkbox" id="p-nube" checked /> Guardar también como cliente en la nube</label>
+      <div id="sugerencias" class="sugerencias" hidden></div>
+      <p class="muted" id="ayuda-buscar" style="margin-top:8px;"></p>
       <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="secondary small" id="btn-demo-20">Cargar 20 jugadores (2 mesas llenas)</button>
         <button type="button" class="blue small" id="btn-exportar">Exportar respaldo JSON</button>
@@ -177,20 +178,23 @@
         <div class="row" style="margin:10px 0;">
           <div class="field" style="flex:0 1 260px;">
             <label for="cliente-buscar">Buscar cliente</label>
-            <input id="cliente-buscar" type="search" placeholder="Nombre o teléfono" />
+            <input id="cliente-buscar" type="search" placeholder="Nombre, apellido, documento o teléfono" />
           </div>
           <button type="button" id="btn-cliente-nuevo">+ Nuevo cliente</button>
+          <button type="button" class="blue" id="btn-importar-excel">Importar Excel</button>
+          <input type="file" id="input-excel" accept=".xlsx,.csv" hidden />
           <button type="button" class="secondary" id="btn-nube-actualizar">Actualizar</button>
           <button type="button" class="secondary" id="btn-nube-salir">Desconectar</button>
         </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Cliente</th><th>Teléfono</th><th>Nota</th><th>Acciones</th></tr>
+              <tr><th>Nombres</th><th>Apellidos</th><th>Documento</th><th>Teléfono</th><th>Nota</th><th>Acciones</th></tr>
             </thead>
             <tbody id="tbody-clientes"></tbody>
           </table>
         </div>
+        <p class="muted" id="clientes-total" style="margin-top:8px;"></p>
       </div>
     </div>
   </section>
@@ -285,6 +289,7 @@
   <form method="dialog">
     <h2 id="datos-titulo"></h2>
     <div id="datos-campos"></div>
+    <p id="datos-error" class="txt-error" role="alert"></p>
     <div class="row" style="justify-content:flex-end;">
       <button type="button" class="secondary" id="datos-cancelar">Cancelar</button>
       <button type="submit" value="si">Guardar</button>
@@ -326,6 +331,7 @@
   </div>
 </div>
 
+<script src="importar.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

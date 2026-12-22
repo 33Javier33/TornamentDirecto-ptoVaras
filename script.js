@@ -153,26 +153,37 @@ function confirmar(titulo, texto, aceptar = 'Aceptar', palabra = '') {
 }
 
 // Pide datos en una ventana; devuelve un objeto con los valores o null si se cancela
-function pedirDatos(titulo, campos) {
+// validar(datos) puede devolver un texto de error: la ventana sigue abierta con lo escrito.
+function pedirDatos(titulo, campos, validar) {
   const dialogo = document.getElementById('dialogo-datos');
   document.getElementById('datos-titulo').textContent = titulo;
   const contenedor = document.getElementById('datos-campos');
+  const error = document.getElementById('datos-error');
+  error.textContent = '';
+  const leer = () => Object.fromEntries(campos.map(c => {
+    const v = document.getElementById(`dato-${c.id}`).value.trim();
+    return [c.id, c.tipo === 'number' ? Math.max(0, Number(v) || 0) : v];
+  }));
   contenedor.innerHTML = campos.map(c => `
     <div class="field">
       <label for="dato-${c.id}">${escapar(c.etiqueta)}</label>
-      <input id="dato-${c.id}" type="${c.tipo || 'text'}" value="${escapar(c.valor ?? '')}" ${c.tipo === 'number' ? 'min="0" step="1"' : 'maxlength="200"'} ${c.obligatorio ? 'required' : ''} />
+      ${c.opciones ? `<select id="dato-${c.id}">${Object.entries(c.opciones).map(([v, t]) =>
+        `<option value="${v}" ${v === c.valor ? 'selected' : ''}>${escapar(t)}</option>`).join('')}</select>` : `
+      <input id="dato-${c.id}" type="${c.tipo || 'text'}" value="${escapar(c.valor ?? '')}" ${c.tipo === 'number' ? 'min="0" step="1"' : 'maxlength="200"'} ${c.obligatorio ? 'required' : ''} />`}
     </div>
   `).join('');
+  dialogo.querySelector('form').onsubmit = e => {
+    const problema = validar?.(leer());
+    if (!problema) return;
+    e.preventDefault();
+    error.textContent = problema;
+  };
   dialogo.returnValue = '';
   dialogo.showModal();
   contenedor.querySelector('input').focus();
   return new Promise(resolver => {
     dialogo.addEventListener('close', () => {
-      if (dialogo.returnValue !== 'si') return resolver(null);
-      resolver(Object.fromEntries(campos.map(c => {
-        const v = document.getElementById(`dato-${c.id}`).value.trim();
-        return [c.id, c.tipo === 'number' ? Math.max(0, Number(v) || 0) : v];
-      })));
+      resolver(dialogo.returnValue === 'si' ? leer() : null);
     }, { once: true });
   });
 }
@@ -337,18 +348,39 @@ document.querySelectorAll('[data-min]').forEach(btn => {
 });
 
 // Jugadores
-document.getElementById('form-player').addEventListener('submit', e => {
-  e.preventDefault();
-  const nombre = document.getElementById('p-name').value.trim();
+function inscribirJugador(nombre, clienteId = null) {
   const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
-  if (!nombre) return;
   const jugador = { id: nuevoId(), nombre, fichas, entregadas: fichas, recompras: 0, activo: true };
+  if (clienteId) jugador.clienteId = clienteId;
   estado.jugadores.push(jugador);
   document.getElementById('p-name').value = '';
   asignarActivosAMesas();
   guardar();
   dibujar();
-  if (nubeConectada && document.getElementById('p-nube').checked) guardarJugadorComoCliente(jugador);
+  document.getElementById('p-name').focus();
+}
+
+document.getElementById('form-player').addEventListener('submit', e => {
+  e.preventDefault();
+  const texto = document.getElementById('p-name').value.trim();
+  if (!texto) return;
+  if (!nubeConectada) { inscribirJugador(texto); return; }
+  // Con una sola coincidencia, Enter la agrega; si hay más, hay que elegir
+  const opciones = document.querySelectorAll('#sugerencias button:not(:disabled)');
+  const encontrados = document.querySelectorAll('#sugerencias [data-elegir]:not(:disabled)');
+  if (encontrados.length === 1) encontrados[0].click();
+  else opciones[0]?.focus();
+});
+
+document.getElementById('p-name').addEventListener('input', dibujarSugerencias);
+
+document.getElementById('sugerencias').addEventListener('click', e => {
+  const boton = e.target.closest('button');
+  if (!boton) return;
+  const texto = document.getElementById('p-name').value.trim();
+  if (boton.dataset.elegir) inscribirCliente(clientes.find(c => c.id === boton.dataset.elegir));
+  else if (boton.dataset.accion === 'registrar') registrarCliente(texto, true);
+  else inscribirJugador(texto);
 });
 
 document.getElementById('btn-demo-20').addEventListener('click', async () => {
@@ -909,10 +941,12 @@ let clientes = [];
 
 const ERRORES_NUBE = {
   CLAVE_INCORRECTA: 'La clave no es correcta.',
+  DATOS_INCOMPLETOS: 'Faltan los nombres o los apellidos.',
+  DOCUMENTO_INVALIDO: 'El documento no es válido.',
   CLIENTE_NO_EXISTE: 'Ese cliente ya no existe. Aprieta “Actualizar”.',
-  PGRST202: 'Falta crear la tabla en Supabase: ejecuta supabase/torneo_clientes.sql.',
-  23505: 'Ya existe otro cliente con ese nombre.',
-  23514: 'El nombre no puede quedar vacío.'
+  PGRST202: 'Falta crear o actualizar la tabla en Supabase: ejecuta supabase/torneo_clientes.sql.',
+  23505: 'Ya existe otro cliente con ese documento.',
+  23514: 'Hay un dato que no es válido.'
 };
 
 async function llamarNube(funcion, datos = {}) {
@@ -962,7 +996,9 @@ function desconectarNube(texto, esError = false) {
 async function cargarClientes() {
   estadoNube('Conectando con la nube…');
   try {
-    clientes = await llamarNube('torneo_clientes_listar');
+    clientes = (await llamarNube('torneo_clientes_listar')).map(c => ({
+      ...c, nombres: c.nombres ?? c.nombre, apellidos: c.apellidos ?? '', tipo_documento: c.tipo_documento ?? 'rut', documento: c.documento ?? ''
+    }));
     nubeConectada = true;
     guardarClaveNube(claveDirector);
     estadoNube(`Conectado • ${clientes.length} cliente(s) guardado(s)`);
@@ -986,33 +1022,109 @@ async function cambiarEnNube(funcion, datos) {
   }
 }
 
-async function guardarJugadorComoCliente(jugador) {
-  const cliente = await cambiarEnNube('torneo_clientes_guardar', { p_nombre: jugador.nombre });
-  if (!cliente) return;
-  jugador.clienteId = cliente.id;
-  guardar();
-  dibujarClientes();
+const TIPOS_DOCUMENTO = { rut: 'RUT chileno', pasaporte: 'Pasaporte', extranjero: 'Identificación extranjera' };
+
+function mostrarDocumento(c) {
+  if (!c.documento) return 'Sin documento';
+  if (c.tipo_documento !== 'rut') return `${c.tipo_documento === 'pasaporte' ? 'Pasaporte' : 'ID extranjera'} ${c.documento}`;
+  const [cuerpo, dv] = c.documento.split('-');
+  return `${cuerpo.replace(/\B(?=(\d{3})+$)/g, '.')}-${dv}`;
 }
 
-function camposCliente(c = {}) {
-  return [
-    { id: 'nombre', etiqueta: 'Nombre / Apodo', valor: c.nombre, obligatorio: true },
+// Todas las palabras escritas deben estar en el cliente, en cualquier orden y sin importar tildes
+function buscarClientes(texto) {
+  const palabras = sinTildes(texto).split(/\s+/).map(p => (/^[\d.]+(-[\dk]?)?$/.test(p) ? p.replace(/\./g, '') : p)).filter(Boolean);
+  return clientes.filter(c => {
+    const datos = sinTildes(`${c.nombres} ${c.apellidos} ${c.documento} ${c.documento.replace('-', '')} ${c.telefono}`);
+    return palabras.every(p => datos.includes(p));
+  });
+}
+
+// Primer nombre y primer apellido (respeta "de la Cruz"); completo si ya hay otro igual en el torneo
+function nombreParaTorneo(c) {
+  const apellido = c.apellidos.match(/^((de|del|la|las|los|san|santa|van|von|der|da|di|dos)\s+)*\S+/i)?.[0] || '';
+  const corto = `${c.nombres.split(/\s+/)[0]} ${apellido}`.trim();
+  const repetido = estado.jugadores.some(j => sinTildes(j.nombre) === sinTildes(corto));
+  return repetido ? `${c.nombres} ${c.apellidos}`.trim() : corto;
+}
+
+function estaInscrito(c) {
+  return estado.jugadores.some(j => j.clienteId === c.id);
+}
+
+function inscribirCliente(c) {
+  if (c && !estaInscrito(c)) inscribirJugador(nombreParaTorneo(c), c.id);
+}
+
+function dibujarSugerencias() {
+  const texto = document.getElementById('p-name').value.trim();
+  const caja = document.getElementById('sugerencias');
+  document.getElementById('ayuda-buscar').textContent = nubeConectada
+    ? ''
+    : 'Para buscar entre tus clientes, conecta la nube más abajo. Sin conexión puedes inscribir solo con el nombre.';
+  caja.hidden = !nubeConectada || !texto;
+  if (caja.hidden) { caja.innerHTML = ''; return; }
+  const encontrados = buscarClientes(texto);
+  caja.innerHTML = encontrados.slice(0, 8).map(c => {
+    const inscrito = estaInscrito(c);
+    return `<button type="button" data-elegir="${escapar(c.id)}" ${inscrito ? 'disabled' : ''}>
+      <span>${escapar(`${c.nombres} ${c.apellidos}`)}</span>
+      <span class="muted">${inscrito ? 'Ya está en el torneo' : escapar(mostrarDocumento(c))}</span>
+    </button>`;
+  }).join('')
+    + (encontrados.length > 8 ? `<p class="muted" style="padding:8px 12px;">Hay ${encontrados.length - 8} más. Sigue escribiendo para filtrar.</p>` : '')
+    + `<button type="button" class="registrar" data-accion="registrar">+ Registrar cliente nuevo “${escapar(texto)}”</button>`
+    + `<button type="button" data-accion="solo-nombre"><span>Inscribir “${escapar(texto)}” sin registrarlo</span></button>`;
+}
+
+function pedirCliente(titulo, c = {}) {
+  return pedirDatos(titulo, [
+    { id: 'nombres', etiqueta: 'Nombres', valor: c.nombres, obligatorio: true },
+    { id: 'apellidos', etiqueta: 'Apellidos', valor: c.apellidos, obligatorio: true },
+    { id: 'tipo', etiqueta: 'Tipo de documento', valor: c.tipo_documento || 'rut', opciones: TIPOS_DOCUMENTO },
+    { id: 'documento', etiqueta: 'Número de documento', valor: c.documento, obligatorio: true },
     { id: 'telefono', etiqueta: 'Teléfono (opcional)', tipo: 'tel', valor: c.telefono },
     { id: 'nota', etiqueta: 'Nota (opcional)', valor: c.nota }
-  ];
+  ], d => {
+    if (!d.nombres || !d.apellidos) return 'Escribe los nombres y los apellidos.';
+    const documento = normalizarDocumento(d.tipo, d.documento);
+    if (!documento) return d.tipo === 'rut' ? 'El RUT no es válido: revisa los números y el dígito verificador.' : 'El número de documento no es válido.';
+    const otro = clientes.find(x => x.id !== c.id && x.tipo_documento === d.tipo && x.documento === documento);
+    return otro ? `Ese documento ya está registrado: ${otro.nombres} ${otro.apellidos}.` : '';
+  });
 }
+
+function guardarCliente(d, id = null) {
+  return cambiarEnNube('torneo_clientes_guardar', {
+    p_id: id, p_nombres: d.nombres, p_apellidos: d.apellidos, p_tipo_documento: d.tipo,
+    p_documento: normalizarDocumento(d.tipo, d.documento), p_telefono: d.telefono, p_nota: d.nota
+  });
+}
+
+async function registrarCliente(texto = '', inscribir = false) {
+  const palabras = texto.split(/\s+/).filter(Boolean);
+  const inicial = normalizarRut(texto) ? { documento: texto }
+    : { nombres: palabras.slice(0, Math.max(1, Math.floor(palabras.length / 2))).join(' '), apellidos: palabras.slice(Math.max(1, Math.floor(palabras.length / 2))).join(' ') };
+  const d = await pedirCliente('Registrar cliente', inicial);
+  if (!d) return;
+  const cliente = await guardarCliente(d);
+  if (cliente && inscribir) inscribirCliente(cliente);
+}
+
+const MAX_CLIENTES_VISIBLES = 50;
 
 function dibujarClientes() {
   document.getElementById('form-nube').hidden = nubeConectada;
   document.getElementById('nube-panel').hidden = !nubeConectada;
-  document.getElementById('opcion-nube').hidden = !nubeConectada;
+  dibujarSugerencias();
 
-  const buscado = document.getElementById('cliente-buscar').value.trim().toLowerCase();
-  const visibles = clientes.filter(c => `${c.nombre} ${c.telefono}`.toLowerCase().includes(buscado));
+  const visibles = buscarClientes(document.getElementById('cliente-buscar').value);
   const inscritos = new Set(estado.jugadores.map(j => j.clienteId).filter(Boolean));
-  document.getElementById('tbody-clientes').innerHTML = visibles.map(c => `
+  document.getElementById('tbody-clientes').innerHTML = visibles.slice(0, MAX_CLIENTES_VISIBLES).map(c => `
     <tr>
-      <td><strong>${escapar(c.nombre)}</strong></td>
+      <td><strong>${escapar(c.nombres)}</strong></td>
+      <td><strong>${escapar(c.apellidos)}</strong></td>
+      <td>${escapar(mostrarDocumento(c))}</td>
       <td>${escapar(c.telefono)}</td>
       <td>${escapar(c.nota)}</td>
       <td style="display:flex; gap:5px; flex-wrap:wrap;">
@@ -1023,8 +1135,51 @@ function dibujarClientes() {
         <button class="danger small" data-cliente-borrar="${escapar(c.id)}">Borrar</button>
       </td>
     </tr>
-  `).join('') || '<tr><td colspan="4" class="muted">Sin clientes para mostrar.</td></tr>';
+  `).join('') || '<tr><td colspan="6" class="muted">Sin clientes para mostrar.</td></tr>';
+  document.getElementById('clientes-total').textContent = visibles.length > MAX_CLIENTES_VISIBLES
+    ? `Se muestran ${MAX_CLIENTES_VISIBLES} de ${formatoNumero(visibles.length)}. Usa el buscador para encontrar a los demás.` : '';
 }
+
+async function importarExcel(archivo) {
+  let leido;
+  try {
+    leido = await leerClientesDeArchivo(archivo);
+  } catch (error) {
+    await avisar('No se pudo importar', error.message);
+    return;
+  }
+  const { validos, errores } = leido;
+  const listaErrores = errores.length
+    ? `\n\nNo se importarán ${errores.length} fila(s) con problemas:\n${errores.join('\n')}` : '';
+  if (!validos.length) {
+    await avisar('No hay clientes para importar', `Revisa el archivo.${listaErrores}`);
+    return;
+  }
+  const muestra = validos.slice(0, 3).map(c => `• Nombres: ${c.nombres} | Apellidos: ${c.apellidos} | ${mostrarDocumento(c)}`).join('\n');
+  if (!await confirmar(`¿Importar ${formatoNumero(validos.length)} cliente(s)?`,
+    `Revisa que los datos estén en su lugar:\n${muestra}\n\nLos que ya estén registrados con el mismo documento no se modifican.${listaErrores}`, 'Importar')) return;
+
+  let nuevos = 0;
+  try {
+    for (let i = 0; i < validos.length; i += 500) {
+      estadoNube(`Importando ${formatoNumero(Math.min(i + 500, validos.length))} de ${formatoNumero(validos.length)}…`);
+      nuevos += await llamarNube('torneo_clientes_importar', { p_clientes: validos.slice(i, i + 500) });
+    }
+  } catch (error) {
+    await cargarClientes();
+    await avisar('La importación no terminó', `${error.message}\nSe alcanzaron a guardar ${nuevos} cliente(s). Puedes importar el mismo archivo otra vez: no se repetirán.`);
+    return;
+  }
+  await cargarClientes();
+  await avisar('Importación lista', `Clientes nuevos: ${formatoNumero(nuevos)}\nYa estaban registrados: ${formatoNumero(validos.length - nuevos)}\nFilas con problemas: ${formatoNumero(errores.length)}`);
+}
+
+document.getElementById('btn-importar-excel').addEventListener('click', () => document.getElementById('input-excel').click());
+document.getElementById('input-excel').addEventListener('change', e => {
+  const archivo = e.target.files[0];
+  e.target.value = '';
+  if (archivo) importarExcel(archivo);
+});
 
 document.getElementById('form-nube').addEventListener('submit', e => {
   e.preventDefault();
@@ -1038,25 +1193,18 @@ document.getElementById('btn-nube-actualizar').addEventListener('click', cargarC
 document.getElementById('btn-nube-salir').addEventListener('click', () => desconectarNube('Desconectado. Los clientes siguen guardados en la nube.'));
 document.getElementById('cliente-buscar').addEventListener('input', dibujarClientes);
 
-document.getElementById('btn-cliente-nuevo').addEventListener('click', async () => {
-  const d = await pedirDatos('Nuevo cliente', camposCliente());
-  if (d) cambiarEnNube('torneo_clientes_guardar', { p_nombre: d.nombre, p_telefono: d.telefono, p_nota: d.nota });
-});
+document.getElementById('btn-cliente-nuevo').addEventListener('click', () => registrarCliente());
 
 document.getElementById('tbody-clientes').addEventListener('click', async e => {
   const { clienteInscribir, clienteEditar, clienteBorrar } = e.target.dataset;
   const c = clientes.find(x => x.id === (clienteInscribir || clienteEditar || clienteBorrar));
   if (!c) return;
   if (clienteInscribir) {
-    const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
-    estado.jugadores.push({ id: nuevoId(), clienteId: c.id, nombre: c.nombre, fichas, entregadas: fichas, recompras: 0, activo: true });
-    asignarActivosAMesas();
-    guardar();
-    dibujar();
+    inscribirCliente(c);
   } else if (clienteEditar) {
-    const d = await pedirDatos('Editar cliente', camposCliente(c));
-    if (d) cambiarEnNube('torneo_clientes_guardar', { p_id: c.id, p_nombre: d.nombre, p_telefono: d.telefono, p_nota: d.nota });
-  } else if (await confirmar(`¿Borrar a ${c.nombre} de los clientes?`, 'Se borrará de la nube y no se puede deshacer. Si está jugando, sigue en el torneo.', 'Borrar cliente')) {
+    const d = await pedirCliente('Editar cliente', c);
+    if (d) guardarCliente(d, c.id);
+  } else if (await confirmar(`¿Borrar a ${c.nombres} ${c.apellidos} de los clientes?`, 'Se borrará de la nube y no se puede deshacer. Si está jugando, sigue en el torneo.', 'Borrar cliente')) {
     cambiarEnNube('torneo_clientes_borrar', { p_id: c.id });
   }
 });
