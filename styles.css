@@ -253,7 +253,7 @@ td input[type="number"] { width: 95px; padding: 5px 7px; }
 [hidden] { display: none !important; }
 
 /* Advertencias */
-#dialogo, #dialogo-datos {
+#dialogo, #dialogo-datos, #dialogo-otra {
   margin: auto;
   width: min(440px, 92vw);
   background: var(--panel);
@@ -262,9 +262,9 @@ td input[type="number"] { width: 95px; padding: 5px 7px; }
   border-radius: var(--radius);
   padding: 20px;
 }
-#dialogo::backdrop, #dialogo-datos::backdrop { background: rgba(0, 0, 0, 0.7); }
-#dialogo h2 { font-size: 1.1rem; color: var(--warn); margin-bottom: 8px; }
-#dialogo p { white-space: pre-line; margin-bottom: 16px; }
+#dialogo::backdrop, #dialogo-datos::backdrop, #dialogo-otra::backdrop { background: rgba(0, 0, 0, 0.7); }
+#dialogo h2, #dialogo-otra h2 { font-size: 1.1rem; color: var(--warn); margin-bottom: 8px; }
+#dialogo p, #dialogo-otra p { white-space: pre-line; margin-bottom: 16px; }
 #dialogo input { width: 100%; margin-bottom: 16px; }
 #dialogo-datos { border-color: var(--border); }
 #dialogo-datos h2 { font-size: 1.1rem; margin-bottom: 12px; }

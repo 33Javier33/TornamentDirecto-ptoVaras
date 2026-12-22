@@ -87,10 +87,36 @@ function cargarEstado() {
   return estadoInicial();
 }
 
+// Solo una ventana del director guarda a la vez: la última que se abrió.
+const CLAVE_VENTANA = 'torneo_holdem_es_ventana';
+const ID_VENTANA = Math.random().toString(36).slice(2);
+let ventanaActiva = true;
+
+function tomarControl() {
+  try { localStorage.setItem(CLAVE_VENTANA, ID_VENTANA); } catch {}
+  window.addEventListener('storage', e => { if (e.key === CLAVE_VENTANA) revisarVentana(); });
+  document.getElementById('dialogo-otra').addEventListener('cancel', e => e.preventDefault());
+  document.getElementById('btn-usar-aqui').addEventListener('click', () => location.reload());
+}
+
+function revisarVentana() {
+  let duena = null;
+  try { duena = localStorage.getItem(CLAVE_VENTANA); } catch {}
+  if (!ventanaActiva || !duena || duena === ID_VENTANA) return ventanaActiva;
+  ventanaActiva = false;
+  enMarcha = false;
+  clearInterval(idTemporizador);
+  idTemporizador = null;
+  document.getElementById('dialogo-otra').showModal();
+  return false;
+}
+
 function guardar() {
+  if (!revisarVentana()) return;
   // La pantalla de TV lee estos datos para saber si el reloj corre
   estado.enMarcha = enMarcha;
   if (!enMarcha) estado.finNivel = null;
+  estado.guardadoEn = Date.now();
   const payload = JSON.stringify(estado);
   let okLocal = false;
 
@@ -132,7 +158,7 @@ function sonarAviso() {
 }
 
 // Advertencias: devuelve true solo si se acepta. Si se indica una palabra, hay que escribirla.
-function confirmar(titulo, texto, aceptar = 'Aceptar', palabra = '') {
+function confirmar(titulo, texto, aceptar = 'Aceptar', palabra = '', cancelar = 'Cancelar') {
   const dialogo = document.getElementById('dialogo');
   const campo = document.getElementById('dialogo-palabra');
   const btnAceptar = document.getElementById('dialogo-aceptar');
@@ -140,6 +166,7 @@ function confirmar(titulo, texto, aceptar = 'Aceptar', palabra = '') {
   document.getElementById('dialogo-texto').textContent = texto;
   btnAceptar.textContent = aceptar;
   document.getElementById('dialogo-cancelar').hidden = false;
+  document.getElementById('dialogo-cancelar').textContent = cancelar;
   campo.hidden = !palabra;
   campo.value = '';
   btnAceptar.disabled = Boolean(palabra);
@@ -298,6 +325,24 @@ function siguienteNivel(autoIniciar = false) {
   }
   fijarSegundos((estado.niveles[estado.nivelActual].minutos || 15) * 60);
   enMarcha = autoIniciar;
+  guardar();
+  dibujar();
+}
+
+// Al volver después de un cierre o un corte, el reloj sigue como si nada hubiera
+// pasado; si el juego estuvo detenido, se puede volver al tiempo que quedaba.
+async function avisarReanudacion(alCerrar) {
+  const minutos = Math.floor((Date.now() - alCerrar.hora) / 60000);
+  if (!(minutos >= 1)) return;
+  const tiempo = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const volver = await confirmar('El reloj siguió corriendo',
+    `La ventana del director estuvo cerrada ${minutos >= 60 ? `${Math.floor(minutos / 60)} h ${minutos % 60} min` : `${minutos} min`}. No se perdieron datos.\n\nAhora: ${etiquetaNivel(estado.niveles, estado.nivelActual)}, ${tiempo(estado.segundosRestantes)}.\nAl cerrarse: ${etiquetaNivel(estado.niveles, alCerrar.nivel)}, ${tiempo(alCerrar.segundos)}.\n\nSi el juego también estuvo detenido, puedes volver al tiempo que quedaba.`,
+    'Volver a ese tiempo', '', 'Seguir así');
+  if (!volver) return;
+  estado.nivelActual = alCerrar.nivel;
+  fijarSegundos(alCerrar.segundos);
+  enMarcha = true;
+  if (!idTemporizador) idTemporizador = setInterval(latido, 1000);
   guardar();
   dibujar();
 }
@@ -1357,12 +1402,21 @@ if (MODO_TV) {
 } else {
   window.addEventListener('beforeunload', () => {
     if (enMarcha) latido();
-    enMarcha = false;
     guardar();
   });
 
+  tomarControl();
+  navigator.storage?.persist?.().catch(() => {});  // pide al navegador no borrar los datos
+  const alCerrar = { nivel: estado.nivelActual, segundos: estado.segundosRestantes, hora: estado.guardadoEn };
+  const seguiaCorriendo = Boolean(estado.enMarcha && estado.finNivel);
+  if (seguiaCorriendo) {
+    enMarcha = true;
+    idTemporizador = setInterval(latido, 1000);
+    latido();
+  }
   guardar();
   dibujar();
+  if (seguiaCorriendo) avisarReanudacion(alCerrar);
   iniciarNube();
 }
 
