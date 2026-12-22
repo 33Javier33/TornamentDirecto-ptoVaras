@@ -1,392 +1,1140 @@
-﻿<!DOCTYPE html>
-<html lang="es" class="dark">
+<!DOCTYPE html>
+<html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Toornament Pro - Control de Torneos en Tiempo Real</title>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
-    
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        brand: {
-                            50: '#ecfeff',
-                            100: '#cffaff',
-                            400: '#22d3ee',
-                            500: '#06b6d4',
-                            600: '#0891b2',
-                            900: '#164e63',
-                        },
-                        accent: {
-                            mint: '#10b981',
-                            purple: '#a855f7',
-                            rose: '#f43f5e',
-                            gold: '#fbbf24'
-                        },
-                        darkBg: '#0b0f17',
-                        darkCard: '#131b2e',
-                        darkBorder: '#1e293b'
-                    },
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['Orbitron', 'monospace']
-                    }
-                }
-            }
-        }
-    </script>
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Director de Torneo Texas Hold'em</title>
+  <style>
+    :root {
+      --bg: #070b10;
+      --panel: #0e1621;
+      --panel-2: #152131;
+      --border: #23354d;
+      --text: #e6eef8;
+      --muted: #8fa3be;
+      --accent: #22c55e;
+      --accent-2: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at top, #10241c 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(7, 11, 16, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+    }
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand h1 { font-size: 1.12rem; font-weight: 800; letter-spacing: 0.02em; }
+    .brand p { font-size: 0.78rem; color: var(--muted); }
+    .save-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 0.75rem;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .save-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    nav.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #05180d;
+    }
+
+    main {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 18px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .kpi .val { font-size: 1.35rem; font-weight: 800; color: var(--accent-2); }
+    .kpi .lbl { font-size: 0.76rem; color: var(--muted); }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 { font-size: 1.04rem; margin-bottom: 8px; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px; }
+    label { font-size: 0.76rem; color: var(--muted); font-weight: 700; }
+    input, select {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    button {
+      background: var(--accent);
+      color: #05180d;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button.blue { background: var(--accent-2); color: #051422; }
+    button.warn { background: var(--warn); color: #1c1202; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.small { padding: 5px 9px; font-size: 0.78rem; }
+
+    /* Reloj de torneo */
+    .clock-box {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      align-items: center;
+      background: linear-gradient(135deg, #0d231a 0%, #0d1724 100%);
+      border: 1px solid #1f4d38;
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 760px) { .clock-box { grid-template-columns: 1fr; } }
+
+    .level-tag {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 800;
+    }
+    .clock-digits {
+      font-size: clamp(3rem, 8vw, 5.2rem);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+      margin: 4px 0;
+    }
+    .clock-digits.alert { color: var(--danger); }
+
+    .blinds-panel {
+      background: rgba(7, 11, 16, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .blinds-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px dashed rgba(255,255,255,0.08);
+      font-size: 0.92rem;
+    }
+    .blinds-row:last-child { border-bottom: none; }
+
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+    /* Mesas */
+    .tables-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .poker-table {
+      background: radial-gradient(circle at center, #143828 0%, #0d1d17 85%);
+      border: 2px solid #235c42;
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .poker-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.14);
+    }
+    .poker-head h3 { font-size: 0.98rem; }
+    .seat-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: rgba(7, 11, 16, 0.55);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 6px 9px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+    }
+    .seat-item:last-child { margin-bottom: 0; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+    .b-green { background: rgba(34,197,94,.18); color: var(--accent); }
+    .b-warn { background: rgba(245,158,11,.18); color: var(--warn); }
+    .b-red { background: rgba(239,68,68,.18); color: var(--danger); }
+    .b-blue { background: rgba(56,189,248,.18); color: var(--accent-2); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+    tr:last-child td { border-bottom: none; }
+    td input[type="number"] { width: 95px; padding: 5px 7px; }
+
+    /* Pantalla proyectada en TV */
+    #pantalla-tv { display: none; }
+    body.modo-tv { overflow: hidden; }
+    body.modo-tv > header, body.modo-tv > main { display: none; }
+    body.modo-tv #pantalla-tv {
+      height: 100vh;
+      padding: 3vh 3vw;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 27vw;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 2.2vh 2vw;
+    }
+    .tv-top {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: min(2vw, 3.6vh);
+      font-weight: 800;
+    }
+    .tv-estado { padding: 0.6vh 1.6vw; border-radius: 999px; font-size: min(1.6vw, 2.8vh); }
+    .tv-centro {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: center;
+      background: linear-gradient(135deg, #0d231a 0%, #0d1724 100%);
+      border: 1px solid #1f4d38;
+      border-radius: 2vh;
+      padding: 2vh 2vw;
+      min-height: 0;
+    }
+    .tv-nivel { font-size: min(2.8vw, 5vh); font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+    .tv-reloj { font-size: min(18vw, 32vh); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+    .tv-reloj.alert { color: var(--danger); }
+    .tv-barra { height: 1.4vh; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+    .tv-barra div { height: 100%; width: 100%; background: var(--accent); }
+    .tv-ciegas { display: grid; grid-template-columns: 2.6fr 1fr; gap: 1.5vw; }
+    .tv-lbl { font-size: min(1.4vw, 2.5vh); color: var(--muted); font-weight: 700; }
+    .tv-ciegas .tv-val { font-size: min(4.2vw, 7.5vh); font-weight: 900; line-height: 1.15; white-space: nowrap; }
+    .tv-siguiente { font-size: min(2vw, 3.6vh); color: var(--muted); }
+    .tv-siguiente strong { color: var(--accent-2); }
+    .tv-lateral {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 2vh;
+      padding: 2vh 1.5vw;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .tv-lateral h2 { font-size: min(1.9vw, 3.4vh); margin-bottom: 1vh; }
+    .tv-lider {
+      display: flex;
+      justify-content: space-between;
+      gap: 1vw;
+      padding: 1vh 0;
+      border-top: 1px solid var(--border);
+      font-size: min(1.6vw, 2.9vh);
+    }
+    .tv-lider .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tv-datos { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5vw; }
+    .tv-datos > div {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 1.6vh;
+      padding: 1vh 1vw;
+      text-align: center;
+    }
+    .tv-datos .tv-val { font-size: min(2.8vw, 5vh); font-weight: 800; color: var(--accent-2); line-height: 1.2; }
+    #tv-completa { font-size: min(1.2vw, 2.2vh); }
+    :fullscreen #tv-completa { display: none; }
+  </style>
 </head>
-<body class="bg-darkBg text-slate-100 font-sans min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
+<body>
 
-    <!-- APP HEADER -->
-    <header class="bg-slate-900/90 border-b border-darkBorder sticky top-0 z-40 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <!-- Brand Logo -->
-            <div class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 via-brand-500 to-accent-mint flex items-center justify-center shadow-lg shadow-brand-500/20">
-                    <i class="fa-solid font-bold fa-trophy text-slate-950 text-xl"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-brand-400 bg-clip-text text-transparent">
-                        TOORNAMENT <span class="text-brand-400 font-mono text-xs px-1.5 py-0.5 rounded border border-brand-500/30 bg-brand-500/10">PRO</span>
-                    </h1>
-                    <p class="text-[10px] text-slate-400 uppercase tracking-widest font-semibold">Gestor de Torneos & Timer</p>
-                </div>
-            </div>
-
-            <!-- Active Tournament Selector & Global Actions -->
-            <div class="flex items-center space-x-2 sm:space-x-4">
-                <!-- Tournament Selector -->
-                <div class="relative min-w-[160px] sm:min-w-[220px]">
-                    <select id="tournamentSelect" onchange="switchTournament(this.value)" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs sm:text-sm rounded-lg px-3 py-2 pr-8 focus:outline-none focus:border-brand-500 appearance-none font-medium cursor-pointer">
-                        <!-- Populated dynamically -->
-                    </select>
-                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
-                        <i class="fa-solid fa-chevron-down text-xs"></i>
-                    </div>
-                </div>
-
-                <!-- Action Buttons -->
-                <button onclick="openNewTournamentModal()" class="bg-brand-500 hover:bg-brand-600 text-slate-950 font-bold px-3 py-2 rounded-lg text-xs sm:text-sm flex items-center space-x-1.5 transition-all shadow-md shadow-brand-500/20 active:scale-95">
-                    <i class="fa-solid fa-plus text-xs"></i>
-                    <span class="hidden sm:inline">Nuevo Torneo</span>
-                </button>
-
-                <button onclick="exportData()" title="Exportar Torneo" class="bg-slate-800 hover:bg-slate-700 text-slate-300 p-2 rounded-lg text-xs sm:text-sm border border-slate-700 transition">
-                    <i class="fa-solid fa-download"></i>
-                </button>
-            </div>
-        </div>
-    </header>
-
-    <!-- NAVIGATION TABS -->
-    <nav class="bg-slate-900/60 border-b border-darkBorder sticky top-16 z-30 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex space-x-1 sm:space-x-4 overflow-x-auto py-2 no-scrollbar">
-            <button onclick="setActiveTab('tournaments')" id="tab-tournaments" class="tab-btn active px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-2 whitespace-nowrap transition">
-                <i class="fa-solid fa-folder-open text-brand-400"></i>
-                <span>Torneos</span>
-            </button>
-            <button onclick="setActiveTab('participants')" id="tab-participants" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-2 whitespace-nowrap transition">
-                <i class="fa-solid fa-users text-brand-400"></i>
-                <span>Participantes</span>
-                <span id="badge-participants-count" class="ml-1 px-1.5 py-0.2 text-[10px] bg-slate-800 text-brand-400 rounded-full font-mono">0</span>
-            </button>
-            <button onclick="setActiveTab('brackets')" id="tab-brackets" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-2 whitespace-nowrap transition">
-                <i class="fa-solid fa-sitemap text-brand-400"></i>
-                <span>Cuadro / Partidos</span>
-            </button>
-            <button onclick="setActiveTab('standings')" id="tab-standings" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-2 whitespace-nowrap transition">
-                <i class="fa-solid fa-list-ol text-brand-400"></i>
-                <span>Clasificación</span>
-            </button>
-            <button onclick="setActiveTab('timer')" id="tab-timer" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-2 whitespace-nowrap transition">
-                <i class="fa-solid fa-stopwatch text-brand-400"></i>
-                <span>Control de Tiempo</span>
-                <span id="timer-status-dot" class="w-2 h-2 rounded-full bg-slate-600 inline-block ml-1"></span>
-            </button>
-        </div>
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>Director de Torneo Texas Hold'em</h1>
+      <p>Máx. 10 jugadores por mesa • Niveles por tiempo (15 / 20 / 30 min) • Ciegas y fichas</p>
+      <div class="save-status" id="save-status">
+        <span class="save-dot"></span>
+        <span>Guardado automático en el navegador</span>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="reloj">1. Reloj y Niveles</button>
+      <button class="tab-btn" data-tab="mesas">2. Mesas (Máx. 10)</button>
+      <button class="tab-btn" data-tab="jugadores">3. Base de Jugadores</button>
+      <button class="tab-btn" data-tab="ciegas">4. Estructura Ciegas</button>
+      <button class="blue" id="btn-tv" type="button">📺 Proyectar en TV</button>
     </nav>
+  </div>
+</header>
 
-    <!-- MAIN CONTENT CONTAINER -->
-    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+<main>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="val" id="k-activos">0</div><div class="lbl">Jugadores activos</div></div>
+    <div class="kpi"><div class="val" id="k-mesas">0</div><div class="lbl">Mesas abiertas (máx. 10)</div></div>
+    <div class="kpi"><div class="val" id="k-fichas">0</div><div class="lbl">Fichas en juego</div></div>
+    <div class="kpi"><div class="val" id="k-avg">0</div><div class="lbl">Promedio de fichas</div></div>
+  </div>
 
-        <!-- TAB 1: TORNEOS -->
-        <section id="content-tournaments" class="tab-content space-y-6">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-darkCard p-6 rounded-2xl border border-darkBorder">
-                <div>
-                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
-                        <i class="fa-solid fa-trophy text-brand-400"></i> Gestor de Torneos
-                    </h2>
-                    <p class="text-xs text-slate-400 mt-1">Crea nuevos eventos, selecciona el torneo activo o elimina registrados.</p>
-                </div>
-                <button onclick="openNewTournamentModal()" class="bg-brand-500 hover:bg-brand-600 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-sm flex items-center gap-2 transition shadow-lg shadow-brand-500/10">
-                    <i class="fa-solid fa-plus"></i> Crear Nuevo Torneo
-                </button>
-            </div>
-
-            <!-- List of Tournaments Grid -->
-            <div id="tournamentsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <!-- Dynamically Populated -->
-            </div>
-        </section>
-
-        <!-- TAB 2: PARTICIPANTES -->
-        <section id="content-participants" class="tab-content hidden space-y-6">
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <!-- Add Participant Form Card -->
-                <div class="bg-darkCard border border-darkBorder rounded-2xl p-6 h-fit space-y-4">
-                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                        <i class="fa-solid fa-user-plus text-brand-400"></i> Registrar Participante
-                    </h3>
-                    <p class="text-xs text-slate-400">Añade jugadores o equipos al torneo activo antes de generar el cuadro.</p>
-                    
-                    <form onsubmit="handleAddParticipant(event)" class="space-y-4 pt-2">
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Nombre del Equipo / Jugador</label>
-                            <input type="text" id="participantNameInput" placeholder="Ej. Fnatic, Ninja, Real Madrid..." required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-brand-500 transition">
-                        </div>
-                        <button type="submit" class="w-full bg-slate-800 hover:bg-brand-500 hover:text-slate-950 text-slate-200 font-bold py-2.5 rounded-xl text-sm transition border border-slate-700 hover:border-brand-500 flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-plus"></i> Agregar a la Lista
-                        </button>
-                    </form>
-
-                    <div class="border-t border-slate-800 pt-4 mt-4">
-                        <label class="block text-xs font-semibold text-slate-400 mb-2">Importación Rápida (1 por línea)</label>
-                        <textarea id="bulkParticipantsInput" rows="3" placeholder="Equipo Alpha&#10;Equipo Beta&#10;Equipo Gamma" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-brand-500 font-mono"></textarea>
-                        <button onclick="handleBulkAddParticipants()" class="mt-2 w-full bg-slate-800 hover:bg-slate-700 text-xs font-semibold py-2 rounded-lg text-slate-300 transition border border-slate-700">
-                            Cargar Lista Múltiple
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Participants List -->
-                <div class="lg:col-span-2 bg-darkCard border border-darkBorder rounded-2xl p-6 space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-                        <div>
-                            <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                                <i class="fa-solid fa-users text-brand-400"></i> Lista de Competidores
-                            </h3>
-                            <p class="text-xs text-slate-400 mt-0.5">Si modificas la lista tras generar el cuadro, deberás regenerar los enfrentamientos.</p>
-                        </div>
-                        <button onclick="clearAllParticipants()" class="text-xs text-slate-400 hover:text-rose-400 transition flex items-center gap-1">
-                            <i class="fa-solid fa-trash-can"></i> Vaciar
-                        </button>
-                    </div>
-
-                    <div id="participantsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[500px] overflow-y-auto pr-1">
-                        <!-- Populated dynamically -->
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- TAB 3: CUADRO / BRACKETS & MATCHES -->
-        <section id="content-brackets" class="tab-content hidden space-y-6">
-            <!-- Bracket Header Controls -->
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-darkCard p-4 sm:p-6 rounded-2xl border border-darkBorder">
-                <div>
-                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
-                        <i class="fa-solid fa-sitemap text-brand-400"></i> Partidos y Estructura
-                    </h2>
-                    <p class="text-xs text-slate-400 mt-1">Ingresa los marcadores. El ganador avanzará automáticamente en Eliminación Directa.</p>
-                </div>
-                <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <button onclick="generateTournamentStructure()" class="w-full sm:w-auto bg-brand-500 hover:bg-brand-600 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-brand-500/10">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> Generar / Reiniciar Cuadro
-                    </button>
-                </div>
-            </div>
-
-            <!-- Bracket Visualization Container -->
-            <div id="bracketViewContainer" class="bg-darkCard border border-darkBorder rounded-2xl p-4 sm:p-6 overflow-x-auto min-h-[400px]">
-                <!-- Bracket Tree / Fixture Cards Rendered Here -->
-            </div>
-        </section>
-
-        <!-- TAB 4: TABLA DE POSICIONES (STANDINGS) -->
-        <section id="content-standings" class="tab-content hidden space-y-6">
-            <div class="bg-darkCard border border-darkBorder rounded-2xl p-6 space-y-4">
-                <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-                    <div>
-                        <h2 class="text-xl font-bold text-white flex items-center gap-2">
-                            <i class="fa-solid fa-list-ol text-brand-400"></i> Tabla de Clasificación
-                        </h2>
-                        <p class="text-xs text-slate-400 mt-1">Calculada automáticamente para formato Liga / Round Robin según los marcadores registrados.</p>
-                    </div>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 bg-slate-950/50">
-                                <th class="p-3">Pos</th>
-                                <th class="p-3">Participante</th>
-                                <th class="p-3 text-center">PTS</th>
-                                <th class="p-3 text-center">PJ</th>
-                                <th class="p-3 text-center">PG</th>
-                                <th class="p-3 text-center">PE</th>
-                                <th class="p-3 text-center">PP</th>
-                                <th class="p-3 text-center">GF</th>
-                                <th class="p-3 text-center">GC</th>
-                                <th class="p-3 text-center">DIF</th>
-                            </tr>
-                        </thead>
-                        <tbody id="standingsTableBody" class="divide-y divide-slate-800/60 text-sm">
-                            <!-- Populated dynamically -->
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- TAB 5: CONTROL DE TIEMPO (TIMER) -->
-        <section id="content-timer" class="tab-content hidden space-y-6">
-            <!-- Timer Header Actions -->
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-darkCard p-4 sm:p-6 rounded-2xl border border-darkBorder">
-                <div>
-                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
-                        <i class="fa-solid fa-stopwatch text-brand-400"></i> Control de Tiempo
-                    </h2>
-                    <p class="text-xs text-slate-400 mt-1">Cronómetro del torneo activo. Usa la pantalla proyectada para el salón.</p>
-                </div>
-                <button onclick="openProjectedTimer()" class="bg-brand-500 hover:bg-brand-600 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-sm flex items-center gap-2 transition shadow-lg shadow-brand-500/10">
-                    <i class="fa-solid fa-tv text-lg"></i> Pantalla Proyectada
-                </button>
-            </div>
-
-            <div class="max-w-3xl mx-auto space-y-6">
-                <!-- Main Timer Widget Card -->
-                <div id="mainTimerCard" class="bg-darkCard border border-darkBorder rounded-3xl p-6 sm:p-10 text-center relative overflow-hidden shadow-2xl transition-all">
-                    <!-- Subtle ambient lighting effect behind clock -->
-                    <div class="absolute -top-24 -left-24 w-60 h-60 bg-brand-500/10 rounded-full blur-3xl pointer-events-none"></div>
-                    <div class="absolute -bottom-24 -right-24 w-60 h-60 bg-accent-purple/10 rounded-full blur-3xl pointer-events-none"></div>
-
-                    <!-- Active Selected Match Banner -->
-                    <div id="activeMatchBanner" class="mb-6 inline-flex items-center gap-2 bg-slate-950 border border-slate-800 px-4 py-2 rounded-full text-xs font-semibold text-brand-400">
-                        <i class="fa-solid fa-gamepad"></i>
-                        <span id="activeMatchText">Modo Libre - Tiempo General de Ronda</span>
-                    </div>
-
-                    <!-- Giant Digital Clock -->
-                    <div class="py-4">
-                        <div id="timerDisplay" class="font-mono text-6xl sm:text-8xl md:text-9xl font-black tracking-wider text-white drop-shadow-[0_0_25px_rgba(34,211,238,0.2)]">
-                            15:00
-                        </div>
-                    </div>
-
-                    <!-- Progress Bar -->
-                    <div class="w-full bg-slate-950 h-3 rounded-full overflow-hidden mb-8 border border-slate-800">
-                        <div id="timerProgressBar" class="bg-gradient-to-r from-brand-500 to-accent-mint h-full w-full transition-all duration-300"></div>
-                    </div>
-
-                    <!-- Primary Controls (Play, Pause, Reset) -->
-                    <div class="flex items-center justify-center gap-4 mb-8">
-                        <button id="btnTimerStart" onclick="startTimer()" class="w-16 h-16 sm:w-20 sm:h-20 bg-brand-500 hover:bg-brand-400 text-slate-950 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl transition shadow-lg shadow-brand-500/25 active:scale-95">
-                            <i class="fa-solid fa-play ml-1"></i>
-                        </button>
-                        <button id="btnTimerPause" onclick="pauseTimer()" class="w-16 h-16 sm:w-20 sm:h-20 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl transition active:scale-95 hidden">
-                            <i class="fa-solid fa-pause"></i>
-                        </button>
-                        <button onclick="resetTimer()" class="w-14 h-14 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-2xl flex items-center justify-center text-xl transition active:scale-95" title="Reiniciar">
-                            <i class="fa-solid fa-rotate-left"></i>
-                        </button>
-                    </div>
-
-                    <!-- Time Adjustments Preset Row -->
-                    <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                        <button onclick="adjustTimer(-60)" class="bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold py-2 rounded-xl transition">-1 Min</button>
-                        <button onclick="adjustTimer(60)" class="bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold py-2 rounded-xl transition">+1 Min</button>
-                        <button onclick="setTimerDuration(300)" class="bg-slate-950 hover:bg-slate-800 border border-slate-800 text-brand-400 text-xs font-semibold py-2 rounded-xl transition">5 Min</button>
-                        <button onclick="setTimerDuration(600)" class="bg-slate-950 hover:bg-slate-800 border border-slate-800 text-brand-400 text-xs font-semibold py-2 rounded-xl transition">10 Min</button>
-                        <button onclick="setTimerDuration(900)" class="bg-slate-950 hover:bg-slate-800 border border-slate-800 text-brand-400 text-xs font-semibold py-2 rounded-xl transition">15 Min</button>
-                        <button onclick="setTimerDuration(1200)" class="bg-slate-950 hover:bg-slate-800 border border-slate-800 text-brand-400 text-xs font-semibold py-2 rounded-xl transition">20 Min</button>
-                    </div>
-
-                    <!-- Sound Toggle & Test -->
-                    <div class="mt-8 pt-6 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" id="soundToggle" checked class="w-4 h-4 rounded accent-brand-500">
-                            <span>Sonido de Alarma Web Audio</span>
-                        </label>
-                        <button onclick="playBuzzerSound()" class="text-brand-400 hover:text-brand-300 transition flex items-center gap-1">
-                            <i class="fa-solid fa-volume-high"></i> Probar Sonido
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-    </main>
-
-    <!-- FOOTER -->
-    <footer class="bg-slate-950 border-t border-darkBorder py-6 text-center text-xs text-slate-500">
-        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p>Toornament Pro &copy; System - Gestión de Torneos eSports & Deportes</p>
-            <div class="flex items-center gap-4">
-                <button onclick="resetAllData()" class="text-rose-400 hover:text-rose-300 transition">
-                    <i class="fa-solid fa-triangle-exclamation"></i> Borrar Todo el Sistema
-                </button>
-            </div>
+  <!-- 1. RELOJ -->
+  <section id="view-reloj" class="view active">
+    <div class="clock-box">
+      <div>
+        <div class="level-tag" id="lvl-tag">Nivel 1 • En pausa</div>
+        <div class="clock-digits" id="clock">15:00</div>
+        <div class="row" style="margin-top:8px;">
+          <button id="btn-start">Iniciar / Pausar</button>
+          <button id="btn-next" class="blue">Siguiente nivel</button>
+          <button id="btn-reset-clock" class="secondary">Reiniciar nivel</button>
         </div>
-    </footer>
-
-    <!-- MODAL: CREAR TORNEO -->
-    <div id="newTournamentModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
-        <div class="bg-darkCard border border-darkBorder rounded-2xl max-w-md w-full p-6 space-y-6 shadow-2xl">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                    <i class="fa-solid fa-trophy text-brand-400"></i> Crear Nuevo Torneo
-                </h3>
-                <button onclick="closeNewTournamentModal()" class="text-slate-400 hover:text-white transition">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
-            </div>
-
-            <form onsubmit="handleCreateTournament(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Nombre del Torneo</label>
-                    <input type="text" id="modalNameInput" placeholder="Ej. Copa Masters League 2026" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-slate-100 focus:outline-none focus:border-brand-500">
-                </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Juego / Disciplina</label>
-                    <input type="text" id="modalGameInput" placeholder="Ej. Valorant, Fútbol 7, Ajedrez..." required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-slate-100 focus:outline-none focus:border-brand-500">
-                </div>
-
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Formato</label>
-                        <select id="modalFormatInput" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-brand-500">
-                            <option value="elimination">Eliminación Directa</option>
-                            <option value="league">Liga / Round Robin</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Minutos / Partido</label>
-                        <input type="number" id="modalTimeInput" value="15" min="1" max="180" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-slate-100 focus:outline-none focus:border-brand-500">
-                    </div>
-                </div>
-
-                <div class="pt-4 flex gap-3">
-                    <button type="button" onclick="closeNewTournamentModal()" class="w-1/2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-sm transition">Cancelar</button>
-                    <button type="submit" class="w-1/2 bg-brand-500 hover:bg-brand-600 text-slate-950 font-bold py-2.5 rounded-xl text-sm transition shadow-lg shadow-brand-500/20">Crear Torneo</button>
-                </div>
-            </form>
+        <div class="presets">
+          <button class="secondary small" data-min="15">Ronda 15 min</button>
+          <button class="secondary small" data-min="20">Ronda 20 min</button>
+          <button class="secondary small" data-min="30">Ronda 30 min</button>
         </div>
+      </div>
+
+      <div class="blinds-panel">
+        <div class="blinds-row"><span>Ciega menor (CM)</span><strong id="b-sb">100</strong></div>
+        <div class="blinds-row"><span>Ciega mayor (CG)</span><strong id="b-bb">200</strong></div>
+        <div class="blinds-row"><span>Apuesta inicial (Ante)</span><strong id="b-ante">0</strong></div>
+        <div class="blinds-row"><span>Siguiente nivel</span><strong id="b-next">200 / 400</strong></div>
+      </div>
     </div>
 
-    <!-- JAVASCRIPT LOGIC -->
-    <script src="script.js" defer></script>
-    </body>
+    <div class="card">
+      <h2>Líder en fichas / Clasificación en vivo</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Pos</th>
+              <th>Jugador</th>
+              <th>Mesa</th>
+              <th>Fichas</th>
+              <th>Recompras</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-live"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. MESAS -->
+  <section id="view-mesas" class="view">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2>Reparto de mesas (máximo 10 jugadores por mesa)</h2>
+          <p class="muted" id="table-summary">Calculando distribución...</p>
+        </div>
+        <div class="row">
+          <button id="btn-balance" class="blue">Balancear / Sortear mesas</button>
+        </div>
+      </div>
+    </div>
+    <div id="tables-container" class="tables-grid"></div>
+  </section>
+
+  <!-- 3. JUGADORES -->
+  <section id="view-jugadores" class="view">
+    <div class="card">
+      <h2>Registrar jugador</h2>
+      <form id="form-player" class="row">
+        <div class="field">
+          <label for="p-name">Nombre / Apodo *</label>
+          <input id="p-name" type="text" placeholder="Ej: Carlos P." required />
+        </div>
+        <div class="field" style="flex:0 0 160px;">
+          <label for="p-stack">Fichas iniciales</label>
+          <input id="p-stack" type="number" min="0" step="100" value="10000" />
+        </div>
+        <button type="submit">+ Inscribir</button>
+      </form>
+      <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="secondary small" id="btn-demo-20">Cargar 20 jugadores (2 mesas llenas)</button>
+        <button type="button" class="blue small" id="btn-exportar">Exportar respaldo JSON</button>
+        <label class="secondary small" style="display:inline-flex; align-items:center; padding:5px 9px; border-radius:8px; cursor:pointer; color:var(--text);">
+          Importar JSON
+          <input type="file" id="input-importar" accept="application/json" style="display:none;" />
+        </label>
+        <button type="button" class="danger small" id="btn-wipe">Limpiar torneo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Base de datos de jugadores</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Jugador</th>
+              <th>Fichas</th>
+              <th>Recompras</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-players"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. CIEGAS -->
+  <section id="view-ciegas" class="view">
+    <div class="card">
+      <h2>Estructura de ciegas y duración por nivel</h2>
+      <p class="muted" style="margin-bottom:10px;">Puedes ajustar minutos (15, 20, 30, etc.), Ciega menor, Ciega mayor y Ante de cada nivel.</p>
+      <div class="row" style="margin-bottom:10px;">
+        <button id="btn-add-level" class="blue small">+ Agregar nivel</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Nivel</th>
+              <th>Minutos</th>
+              <th>Ciega menor</th>
+              <th>Ciega mayor</th>
+              <th>Ante</th>
+              <th>Activar</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-levels"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- PANTALLA PROYECTADA EN TV (se abre con #tv) -->
+<div id="pantalla-tv">
+  <div class="tv-top">
+    <span>♠ ♥ Torneo Texas Hold'em ♦ ♣</span>
+    <button id="tv-completa" class="secondary" type="button">Pantalla completa</button>
+    <span class="tv-estado badge b-warn" id="tv-estado">EN PAUSA</span>
+  </div>
+  <div class="tv-centro">
+    <div class="tv-nivel" id="tv-nivel">Nivel 1</div>
+    <div class="tv-reloj" id="tv-reloj">00:00</div>
+    <div class="tv-barra"><div id="tv-progreso"></div></div>
+    <div class="tv-ciegas">
+      <div><div class="tv-lbl">CIEGAS</div><div class="tv-val" id="tv-ciegas">—</div></div>
+      <div><div class="tv-lbl">ANTE</div><div class="tv-val" id="tv-ante">—</div></div>
+    </div>
+    <div class="tv-siguiente">Siguiente nivel: <strong id="tv-siguiente">—</strong></div>
+  </div>
+  <div class="tv-lateral">
+    <h2>Líderes en fichas</h2>
+    <div id="tv-lideres"></div>
+  </div>
+  <div class="tv-datos">
+    <div><div class="tv-val" id="tv-jugadores">0</div><div class="tv-lbl">Jugadores activos</div></div>
+    <div><div class="tv-val" id="tv-mesas">0</div><div class="tv-lbl">Mesas</div></div>
+    <div><div class="tv-val" id="tv-fichas">0</div><div class="tv-lbl">Fichas en juego</div></div>
+    <div><div class="tv-val" id="tv-promedio">0</div><div class="tv-lbl">Promedio de fichas</div></div>
+  </div>
+</div>
+
+<script>
+  const MAX_ASIENTOS = 10;
+  const CLAVE_GUARDADO = 'torneo_holdem_es_v1';
+  const CLAVE_RESPALDO = 'torneo_holdem_es_respaldo_v1';
+
+  const NIVELES_INICIALES = [
+    { minutos: 15, ciegaMenor: 100, ciegaMayor: 200, ante: 0 },
+    { minutos: 15, ciegaMenor: 200, ciegaMayor: 400, ante: 0 },
+    { minutos: 20, ciegaMenor: 300, ciegaMayor: 600, ante: 100 },
+    { minutos: 20, ciegaMenor: 500, ciegaMayor: 1000, ante: 100 },
+    { minutos: 30, ciegaMenor: 1000, ciegaMayor: 2000, ante: 200 },
+    { minutos: 30, ciegaMenor: 2000, ciegaMayor: 4000, ante: 500 }
+  ];
+
+  const MODO_TV = location.hash === '#tv';
+
+  let estado = cargarEstado();
+  let enMarcha = false;
+  let idTemporizador = null;
+  let ultimaHoraGuardado = '';
+
+  function clonar(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function estadoInicial() {
+    return {
+      jugadores: [],
+      mesas: [],
+      niveles: clonar(NIVELES_INICIALES),
+      nivelActual: 0,
+      segundosRestantes: NIVELES_INICIALES[0].minutos * 60
+    };
+  }
+
+  function formatearFechaHora(fecha = new Date()) {
+    const dd = String(fecha.getDate()).padStart(2, '0');
+    const mm = String(fecha.getMonth() + 1).padStart(2, '0');
+    const yyyy = fecha.getFullYear();
+    const hh = String(fecha.getHours()).padStart(2, '0');
+    const min = String(fecha.getMinutes()).padStart(2, '0');
+    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+  }
+
+  function actualizarIndicadorGuardado(texto, esError = false) {
+    const el = document.getElementById('save-status');
+    if (!el) return;
+    el.style.color = esError ? 'var(--danger)' : 'var(--accent)';
+    el.innerHTML = `<span class="save-dot" style="background:${esError ? 'var(--danger)' : 'var(--accent)'}"></span><span>${escapar(texto)}</span>`;
+  }
+
+  function cargarEstado() {
+    const fuentes = [
+      () => localStorage.getItem(CLAVE_GUARDADO),
+      () => sessionStorage.getItem(CLAVE_RESPALDO)
+    ];
+
+    for (const leer of fuentes) {
+      try {
+        const crudo = leer();
+        if (!crudo) continue;
+        const datos = JSON.parse(crudo);
+        if (datos && typeof datos === 'object') {
+          return { ...estadoInicial(), ...datos };
+        }
+      } catch {}
+    }
+    return estadoInicial();
+  }
+
+  function guardar() {
+    // La pantalla de TV lee estos datos para saber si el reloj corre
+    estado.enMarcha = enMarcha;
+    if (!enMarcha) estado.finNivel = null;
+    const payload = JSON.stringify(estado);
+    let okLocal = false;
+
+    try {
+      localStorage.setItem(CLAVE_GUARDADO, payload);
+      okLocal = true;
+    } catch {}
+
+    try {
+      sessionStorage.setItem(CLAVE_RESPALDO, payload);
+    } catch {}
+
+    ultimaHoraGuardado = formatearFechaHora();
+    if (okLocal) {
+      actualizarIndicadorGuardado(`Guardado en navegador • ${ultimaHoraGuardado}`);
+    } else {
+      actualizarIndicadorGuardado(`Guardado en sesión (revisa permisos del navegador) • ${ultimaHoraGuardado}`, true);
+    }
+  }
+
+  function nuevoId() {
+    return Math.random().toString(36).slice(2, 9);
+  }
+
+  function formatoNumero(n) {
+    return Number(n || 0).toLocaleString('es-CL');
+  }
+
+  function sonarAviso() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 880;
+      osc.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, 450);
+    } catch {}
+  }
+
+  // Pestañas
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('view-' + btn.dataset.tab).classList.add('active');
+      dibujar();
+    });
+  });
+
+  // Reloj
+  // finNivel es la hora exacta en que termina el nivel: así el reloj no se
+  // atrasa si el navegador frena la ventana del director mientras está oculta.
+  function fijarSegundos(segundos) {
+    estado.segundosRestantes = segundos;
+    estado.finNivel = Date.now() + segundos * 1000;
+  }
+
+  function calcularReloj(e) {
+    let nivel = e.nivelActual;
+    let fin = e.finNivel;
+    if (!e.enMarcha || !fin) return { nivel, fin, segundos: e.segundosRestantes, terminado: false };
+    const ahora = Date.now();
+    while (fin <= ahora) {
+      if (nivel + 1 >= e.niveles.length) return { nivel, fin, segundos: 0, terminado: true };
+      nivel += 1;
+      fin += (e.niveles[nivel].minutos || 15) * 60000;
+    }
+    return { nivel, fin, segundos: Math.ceil((fin - ahora) / 1000), terminado: false };
+  }
+
+  function latido() {
+    if (!enMarcha) return;
+    const r = calcularReloj(estado);
+    const cambioNivel = r.nivel !== estado.nivelActual;
+    estado.nivelActual = r.nivel;
+    estado.finNivel = r.fin;
+    estado.segundosRestantes = r.segundos;
+    if (r.terminado) {
+      enMarcha = false;
+      clearInterval(idTemporizador);
+      idTemporizador = null;
+    }
+    guardar();
+    if (cambioNivel || r.terminado) {
+      sonarAviso();
+      dibujar();
+    } else {
+      dibujarReloj();
+    }
+  }
+
+  function siguienteNivel(autoIniciar = false) {
+    if (estado.nivelActual + 1 < estado.niveles.length) {
+      estado.nivelActual += 1;
+    } else {
+      enMarcha = false;
+      clearInterval(idTemporizador);
+      idTemporizador = null;
+      guardar();
+      dibujarReloj();
+      return;
+    }
+    fijarSegundos((estado.niveles[estado.nivelActual].minutos || 15) * 60);
+    enMarcha = autoIniciar;
+    guardar();
+    dibujar();
+  }
+
+  document.getElementById('btn-start').addEventListener('click', () => {
+    if (enMarcha) latido();
+    enMarcha = !enMarcha;
+    if (enMarcha) fijarSegundos(estado.segundosRestantes);
+    if (enMarcha && !idTemporizador) {
+      idTemporizador = setInterval(latido, 1000);
+    } else if (!enMarcha && idTemporizador) {
+      clearInterval(idTemporizador);
+      idTemporizador = null;
+    }
+    guardar();
+    dibujarReloj();
+  });
+
+  document.getElementById('btn-next').addEventListener('click', () => siguienteNivel(enMarcha));
+
+  document.getElementById('btn-reset-clock').addEventListener('click', () => {
+    const lvl = estado.niveles[estado.nivelActual] || { minutos: 15 };
+    fijarSegundos((lvl.minutos || 15) * 60);
+    guardar();
+    dibujarReloj();
+  });
+
+  document.querySelectorAll('[data-min]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mins = Number(btn.dataset.min);
+      if (estado.niveles[estado.nivelActual]) {
+        estado.niveles[estado.nivelActual].minutos = mins;
+      }
+      fijarSegundos(mins * 60);
+      guardar();
+      dibujar();
+    });
+  });
+
+  // Jugadores
+  document.getElementById('form-player').addEventListener('submit', e => {
+    e.preventDefault();
+    const nombre = document.getElementById('p-name').value.trim();
+    const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
+    if (!nombre) return;
+    estado.jugadores.push({ id: nuevoId(), nombre, fichas, recompras: 0, activo: true });
+    document.getElementById('p-name').value = '';
+    asignarActivosAMesas();
+    guardar();
+    dibujar();
+  });
+
+  document.getElementById('btn-demo-20').addEventListener('click', () => {
+    for (let i = 1; i <= 20; i++) {
+      estado.jugadores.push({
+        id: nuevoId(),
+        nombre: `Jugador ${String(i).padStart(2, '0')}`,
+        fichas: 10000,
+        recompras: 0,
+        activo: true
+      });
+    }
+    balancearMesas(true);
+    guardar();
+    dibujar();
+  });
+
+  document.getElementById('btn-exportar').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `torneo-holdem-${formatearFechaHora().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('input-importar').addEventListener('change', e => {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+    const lector = new FileReader();
+    lector.onload = () => {
+      try {
+        const datos = JSON.parse(String(lector.result || '{}'));
+        if (!Array.isArray(datos.jugadores) || !Array.isArray(datos.niveles)) {
+          alert('El archivo JSON no tiene una estructura de torneo válida.');
+          return;
+        }
+        enMarcha = false;
+        clearInterval(idTemporizador);
+        idTemporizador = null;
+        estado = { ...estadoInicial(), ...datos };
+        guardar();
+        dibujar();
+      } catch {
+        alert('No se pudo leer el archivo JSON.');
+      }
+    };
+    lector.readAsText(archivo);
+    e.target.value = '';
+  });
+
+  document.getElementById('btn-wipe').addEventListener('click', () => {
+    if (!confirm('¿Reiniciar todo el torneo y borrar los datos guardados en el navegador?')) return;
+    enMarcha = false;
+    clearInterval(idTemporizador);
+    idTemporizador = null;
+    estado = estadoInicial();
+    try {
+      localStorage.removeItem(CLAVE_GUARDADO);
+      sessionStorage.removeItem(CLAVE_RESPALDO);
+    } catch {}
+    guardar();
+    dibujar();
+  });
+
+  // Mesas (máx. 10)
+  function balancearMesas(mezclar = false) {
+    const idsActivos = estado.jugadores.filter(j => j.activo).map(j => j.id);
+    if (mezclar) {
+      for (let i = idsActivos.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [idsActivos[i], idsActivos[j]] = [idsActivos[j], idsActivos[i]];
+      }
+    }
+    const totalMesas = Math.max(idsActivos.length ? 1 : 0, Math.ceil(idsActivos.length / MAX_ASIENTOS));
+    const mesas = Array.from({ length: totalMesas }, (_, i) => ({ id: i + 1, asientos: [] }));
+
+    let idx = 0;
+    while (idx < idsActivos.length) {
+      for (let m = 0; m < totalMesas && idx < idsActivos.length; m++) {
+        if (mesas[m].asientos.length < MAX_ASIENTOS) {
+          mesas[m].asientos.push(idsActivos[idx++]);
+        }
+      }
+    }
+    estado.mesas = mesas;
+  }
+
+  function asignarActivosAMesas() {
+    const setActivos = new Set(estado.jugadores.filter(j => j.activo).map(j => j.id));
+    const sentados = new Set();
+    estado.mesas.forEach(m => {
+      m.asientos = m.asientos.filter(id => setActivos.has(id));
+      m.asientos.forEach(id => sentados.add(id));
+    });
+    const sinMesa = [...setActivos].filter(id => !sentados.has(id));
+
+    sinMesa.forEach(id => {
+      let destino = estado.mesas.find(m => m.asientos.length < MAX_ASIENTOS);
+      if (!destino) {
+        destino = { id: estado.mesas.length + 1, asientos: [] };
+        estado.mesas.push(destino);
+      }
+      destino.asientos.push(id);
+    });
+    estado.mesas = estado.mesas.filter(m => m.asientos.length > 0);
+  }
+
+  document.getElementById('btn-balance').addEventListener('click', () => {
+    balancearMesas(true);
+    guardar();
+    dibujar();
+  });
+
+  // Niveles
+  document.getElementById('btn-add-level').addEventListener('click', () => {
+    const ultimo = estado.niveles[estado.niveles.length - 1] || { minutos: 20, ciegaMenor: 1000, ciegaMayor: 2000, ante: 200 };
+    estado.niveles.push({
+      minutos: ultimo.minutos,
+      ciegaMenor: ultimo.ciegaMenor * 2,
+      ciegaMayor: ultimo.ciegaMayor * 2,
+      ante: ultimo.ante * 2
+    });
+    guardar();
+    dibujar();
+  });
+
+  function mesaDeJugador(jugadorId) {
+    const m = estado.mesas.find(mesa => mesa.asientos.includes(jugadorId));
+    return m ? `Mesa ${m.id}` : '—';
+  }
+
+  function dibujarReloj() {
+    const lvl = estado.niveles[estado.nivelActual] || { minutos: 15, ciegaMenor: 100, ciegaMayor: 200, ante: 0 };
+    const sig = estado.niveles[estado.nivelActual + 1];
+    const min = Math.floor(estado.segundosRestantes / 60);
+    const seg = estado.segundosRestantes % 60;
+    const relojEl = document.getElementById('clock');
+    relojEl.textContent = `${String(min).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
+    relojEl.classList.toggle('alert', estado.segundosRestantes <= 60 && estado.segundosRestantes > 0);
+
+    document.getElementById('lvl-tag').textContent =
+      `Nivel ${estado.nivelActual + 1} de ${estado.niveles.length} • ${enMarcha ? 'EN JUEGO' : 'EN PAUSA'}`;
+    document.getElementById('b-sb').textContent = formatoNumero(lvl.ciegaMenor);
+    document.getElementById('b-bb').textContent = formatoNumero(lvl.ciegaMayor);
+    document.getElementById('b-ante').textContent = formatoNumero(lvl.ante);
+    document.getElementById('b-next').textContent = sig ? `${formatoNumero(sig.ciegaMenor)} / ${formatoNumero(sig.ciegaMayor)}` : 'Último nivel';
+    document.getElementById('btn-start').textContent = enMarcha ? 'Pausar' : 'Iniciar';
+  }
+
+  function dibujar() {
+    dibujarReloj();
+
+    const activos = estado.jugadores.filter(j => j.activo);
+    const totalFichas = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
+    const promedio = activos.length ? Math.round(totalFichas / activos.length) : 0;
+
+    document.getElementById('k-activos').textContent = activos.length;
+    document.getElementById('k-mesas').textContent = estado.mesas.length;
+    document.getElementById('k-fichas').textContent = formatoNumero(totalFichas);
+    document.getElementById('k-avg').textContent = formatoNumero(promedio);
+
+    const ordenados = [...estado.jugadores].sort((a, b) => {
+      if (a.activo !== b.activo) return a.activo ? -1 : 1;
+      return b.fichas - a.fichas;
+    });
+
+    const tbodyLive = document.getElementById('tbody-live');
+    tbodyLive.innerHTML = ordenados.length ? '' : '<tr><td colspan="6" class="muted">Sin jugadores inscritos.</td></tr>';
+    ordenados.forEach((j, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>#${i + 1}</strong></td>
+        <td>${escapar(j.nombre)}</td>
+        <td>${j.activo ? mesaDeJugador(j.id) : 'Eliminado'}</td>
+        <td><strong>${formatoNumero(j.fichas)}</strong></td>
+        <td>${j.recompras}</td>
+        <td><span class="badge ${j.activo ? 'b-green' : 'b-red'}">${j.activo ? 'Activo' : 'Eliminado'}</span></td>
+      `;
+      tbodyLive.appendChild(tr);
+    });
+
+    const resumen = document.getElementById('table-summary');
+    resumen.textContent = `${activos.length} jugadores activos en ${estado.mesas.length} mesa(s). Capacidad máxima: ${MAX_ASIENTOS} asientos por mesa.`;
+
+    const contenedor = document.getElementById('tables-container');
+    contenedor.innerHTML = '';
+    estado.mesas.forEach(m => {
+      const tarjeta = document.createElement('div');
+      tarjeta.className = 'poker-table';
+      const asientosHtml = m.asientos.map((id, idx) => {
+        const j = estado.jugadores.find(x => x.id === id);
+        if (!j) return '';
+        return `
+          <div class="seat-item">
+            <span><strong>Asiento ${idx + 1}:</strong> ${escapar(j.nombre)}</span>
+            <span class="badge b-blue">${formatoNumero(j.fichas)}</span>
+          </div>
+        `;
+      }).join('');
+
+      tarjeta.innerHTML = `
+        <div class="poker-head">
+          <h3>Mesa ${m.id}</h3>
+          <span class="badge ${m.asientos.length === MAX_ASIENTOS ? 'b-warn' : 'b-green'}">${m.asientos.length}/${MAX_ASIENTOS} asientos</span>
+        </div>
+        ${asientosHtml}
+      `;
+      contenedor.appendChild(tarjeta);
+    });
+
+    const tbodyPlayers = document.getElementById('tbody-players');
+    tbodyPlayers.innerHTML = '';
+    estado.jugadores.forEach((j, idx) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${idx + 1}</td>
+        <td><strong>${escapar(j.nombre)}</strong></td>
+        <td><input type="number" step="100" value="${j.fichas}" data-fichas="${j.id}" /></td>
+        <td>${j.recompras}</td>
+        <td><span class="badge ${j.activo ? 'b-green' : 'b-red'}">${j.activo ? 'Activo' : 'Eliminado'}</span></td>
+        <td style="display:flex; gap:5px; flex-wrap:wrap;">
+          <button class="blue small" data-recompra="${j.id}">+Recompra</button>
+          <button class="warn small" data-eliminar="${j.id}">${j.activo ? 'Eliminar' : 'Reingresar'}</button>
+          <button class="danger small" data-borrar="${j.id}">Borrar</button>
+        </td>
+      `;
+      tbodyPlayers.appendChild(tr);
+    });
+
+    tbodyPlayers.querySelectorAll('[data-fichas]').forEach(inp => {
+      inp.addEventListener('change', () => {
+        const j = estado.jugadores.find(x => x.id === inp.dataset.fichas);
+        if (j) { j.fichas = Math.max(0, Number(inp.value) || 0); guardar(); dibujar(); }
+      });
+    });
+
+    tbodyPlayers.querySelectorAll('[data-recompra]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const j = estado.jugadores.find(x => x.id === btn.dataset.recompra);
+        if (j) { j.fichas += 10000; j.recompras += 1; j.activo = true; asignarActivosAMesas(); guardar(); dibujar(); }
+      });
+    });
+
+    tbodyPlayers.querySelectorAll('[data-eliminar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const j = estado.jugadores.find(x => x.id === btn.dataset.eliminar);
+        if (j) { j.activo = !j.activo; if (!j.activo) j.fichas = 0; asignarActivosAMesas(); guardar(); dibujar(); }
+      });
+    });
+
+    tbodyPlayers.querySelectorAll('[data-borrar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estado.jugadores = estado.jugadores.filter(x => x.id !== btn.dataset.borrar);
+        asignarActivosAMesas();
+        guardar();
+        dibujar();
+      });
+    });
+
+    const tbodyLevels = document.getElementById('tbody-levels');
+    tbodyLevels.innerHTML = '';
+    estado.niveles.forEach((lvl, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>Nivel ${i + 1}</strong> ${i === estado.nivelActual ? '<span class="badge b-green">Actual</span>' : ''}</td>
+        <td><input type="number" min="1" value="${lvl.minutos}" data-l="${i}" data-f="minutos" /></td>
+        <td><input type="number" min="0" step="50" value="${lvl.ciegaMenor}" data-l="${i}" data-f="ciegaMenor" /></td>
+        <td><input type="number" min="0" step="50" value="${lvl.ciegaMayor}" data-l="${i}" data-f="ciegaMayor" /></td>
+        <td><input type="number" min="0" step="50" value="${lvl.ante}" data-l="${i}" data-f="ante" /></td>
+        <td><button class="secondary small" data-ir-nivel="${i}">Ir a nivel</button></td>
+      `;
+      tbodyLevels.appendChild(tr);
+    });
+
+    tbodyLevels.querySelectorAll('input[data-l]').forEach(inp => {
+      inp.addEventListener('change', () => {
+        const i = Number(inp.dataset.l);
+        const f = inp.dataset.f;
+        estado.niveles[i][f] = Math.max(0, Number(inp.value) || 0);
+        if (i === estado.nivelActual && f === 'minutos') {
+          fijarSegundos(estado.niveles[i].minutos * 60);
+        }
+        guardar();
+        dibujarReloj();
+      });
+    });
+
+    tbodyLevels.querySelectorAll('[data-ir-nivel]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.irNivel);
+        estado.nivelActual = i;
+        fijarSegundos((estado.niveles[i].minutos || 15) * 60);
+        guardar();
+        dibujar();
+      });
+    });
+  }
+
+  function escapar(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  // Pantalla de TV: solo lee lo guardado por el director, nunca escribe
+  document.getElementById('btn-tv').addEventListener('click', () => {
+    const tv = window.open(location.href.split('#')[0] + '#tv', 'tv_torneo_holdem', 'popup,width=1280,height=720');
+    if (!tv) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para proyectar en la TV.'); return; }
+    tv.focus();
+  });
+
+  function dibujarTV() {
+    const e = cargarEstado();
+    const r = calcularReloj(e);
+    const corriendo = e.enMarcha && !r.terminado;
+    const lvl = e.niveles[r.nivel] || NIVELES_INICIALES[0];
+    const sig = e.niveles[r.nivel + 1];
+    const poner = (id, texto) => { document.getElementById(id).textContent = texto; };
+
+    poner('tv-reloj', `${String(Math.floor(r.segundos / 60)).padStart(2, '0')}:${String(r.segundos % 60).padStart(2, '0')}`);
+    document.getElementById('tv-reloj').classList.toggle('alert', r.segundos <= 60 && r.segundos > 0);
+    document.getElementById('tv-progreso').style.width =
+      `${Math.min(100, r.segundos / ((lvl.minutos || 15) * 60) * 100)}%`;
+    poner('tv-nivel', `Nivel ${r.nivel + 1} de ${e.niveles.length}`);
+    poner('tv-estado', corriendo ? 'EN JUEGO' : 'EN PAUSA');
+    document.getElementById('tv-estado').className = `tv-estado badge ${corriendo ? 'b-green' : 'b-warn'}`;
+    poner('tv-ciegas', `${formatoNumero(lvl.ciegaMenor)} / ${formatoNumero(lvl.ciegaMayor)}`);
+    poner('tv-ante', formatoNumero(lvl.ante));
+    poner('tv-siguiente', sig
+      ? `${formatoNumero(sig.ciegaMenor)} / ${formatoNumero(sig.ciegaMayor)}${sig.ante ? ` • Ante ${formatoNumero(sig.ante)}` : ''}`
+      : 'Último nivel');
+
+    const activos = e.jugadores.filter(j => j.activo);
+    const total = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
+    poner('tv-jugadores', `${activos.length} / ${e.jugadores.length}`);
+    poner('tv-mesas', e.mesas.length);
+    poner('tv-fichas', formatoNumero(total));
+    poner('tv-promedio', formatoNumero(activos.length ? Math.round(total / activos.length) : 0));
+
+    document.getElementById('tv-lideres').innerHTML = activos
+      .sort((a, b) => b.fichas - a.fichas)
+      .slice(0, 8)
+      .map((j, i) => `<div class="tv-lider"><span class="nombre">${i + 1}. ${escapar(j.nombre)}</span><strong>${formatoNumero(j.fichas)}</strong></div>`)
+      .join('') || '<div class="tv-lider">Sin jugadores inscritos.</div>';
+  }
+
+  function iniciarTV() {
+    document.body.classList.add('modo-tv');
+    document.title = 'Pantalla TV - Torneo Texas Hold\'em';
+
+    const pantallaCompleta = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen?.().catch(() => {});
+    };
+    document.getElementById('tv-completa').addEventListener('click', pantallaCompleta);
+    document.addEventListener('dblclick', e => { if (e.target.id !== 'tv-completa') pantallaCompleta(); });
+
+    // Evita que la pantalla se apague durante el torneo (si el navegador lo permite)
+    const mantenerEncendida = () => {
+      if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {});
+    };
+    document.addEventListener('visibilitychange', mantenerEncendida);
+    mantenerEncendida();
+
+    window.addEventListener('storage', dibujarTV);
+    setInterval(dibujarTV, 250);
+    dibujarTV();
+  }
+
+  if (MODO_TV) {
+    iniciarTV();
+  } else {
+    window.addEventListener('beforeunload', () => {
+      if (enMarcha) latido();
+      enMarcha = false;
+      guardar();
+    });
+
+    guardar();
+    dibujar();
+  }
+</script>
+</body>
 </html>
