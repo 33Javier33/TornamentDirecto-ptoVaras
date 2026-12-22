@@ -36,6 +36,8 @@ function estadoInicial() {
     mesas: [],
     niveles: clonar(NIVELES_INICIALES),
     denominaciones: clonar(DENOMINACIONES_INICIALES),
+    conteo: {},
+    conteos: [],
     nivelActual: 0,
     segundosRestantes: NIVELES_INICIALES[0].minutos * 60
   };
@@ -57,6 +59,15 @@ function actualizarIndicadorGuardado(texto, esError = false) {
   el.innerHTML = `<span class="save-dot" style="background:${esError ? 'var(--danger)' : 'var(--accent)'}"></span><span>${escapar(texto)}</span>`;
 }
 
+// Completa lo que falte en torneos guardados con versiones anteriores
+function normalizar(datos) {
+  const e = { ...estadoInicial(), ...datos };
+  e.jugadores.forEach(j => {
+    if (j.entregadas === undefined) j.entregadas = 10000 * (1 + Number(j.recompras || 0));
+  });
+  return e;
+}
+
 function cargarEstado() {
   const fuentes = [
     () => localStorage.getItem(CLAVE_GUARDADO),
@@ -69,7 +80,7 @@ function cargarEstado() {
       if (!crudo) continue;
       const datos = JSON.parse(crudo);
       if (datos && typeof datos === 'object') {
-        return { ...estadoInicial(), ...datos };
+        return normalizar(datos);
       }
     } catch {}
   }
@@ -118,6 +129,69 @@ function sonarAviso() {
     osc.start();
     setTimeout(() => { osc.stop(); ctx.close(); }, 450);
   } catch {}
+}
+
+// Advertencias: devuelve true solo si se acepta. Si se indica una palabra, hay que escribirla.
+function confirmar(titulo, texto, aceptar = 'Aceptar', palabra = '') {
+  const dialogo = document.getElementById('dialogo');
+  const campo = document.getElementById('dialogo-palabra');
+  const btnAceptar = document.getElementById('dialogo-aceptar');
+  document.getElementById('dialogo-titulo').textContent = titulo;
+  document.getElementById('dialogo-texto').textContent = texto;
+  btnAceptar.textContent = aceptar;
+  document.getElementById('dialogo-cancelar').hidden = false;
+  campo.hidden = !palabra;
+  campo.value = '';
+  btnAceptar.disabled = Boolean(palabra);
+  campo.oninput = () => { btnAceptar.disabled = campo.value.trim().toUpperCase() !== palabra; };
+  dialogo.returnValue = '';
+  dialogo.showModal();
+  (palabra ? campo : document.getElementById('dialogo-cancelar')).focus();
+  return new Promise(resolver => {
+    dialogo.addEventListener('close', () => resolver(dialogo.returnValue === 'si'), { once: true });
+  });
+}
+
+function avisar(titulo, texto) {
+  const respuesta = confirmar(titulo, texto, 'Entendido');
+  document.getElementById('dialogo-cancelar').hidden = true;
+  document.getElementById('dialogo-aceptar').focus();
+  return respuesta;
+}
+
+// Breaks: son filas de la estructura de niveles con descanso = true
+function etiquetaNivel(niveles, i) {
+  if (niveles[i]?.descanso) return 'BREAK';
+  const numero = niveles.slice(0, i + 1).filter(n => !n.descanso).length;
+  return `Nivel ${numero} de ${niveles.filter(n => !n.descanso).length}`;
+}
+
+// Nivel con ciegas que se juega en la posición i, o el que viene si i es un break
+function nivelDeJuego(niveles, i) {
+  return niveles.slice(i).find(n => !n.descanso)
+    || niveles.filter(n => !n.descanso).pop()
+    || NIVELES_INICIALES[0];
+}
+
+function describirNivel(n) {
+  if (!n) return 'Último nivel';
+  if (n.descanso) return `Break de ${n.minutos} min`;
+  return `${formatoNumero(n.ciegaMenor)} / ${formatoNumero(n.ciegaMayor)}${n.ante ? ` • Ante ${formatoNumero(n.ante)}` : ''}`;
+}
+
+// Último break alcanzado al que todavía le falta el conteo
+function breakSinConteo() {
+  const ultimo = estado.niveles.slice(0, estado.nivelActual + 1).filter(n => n.descanso).pop();
+  if (!ultimo || ultimo.conteoOmitido) return null;
+  return estado.conteos.some(c => c.breakId === ultimo.id) ? null : ultimo;
+}
+
+function relojAvanzado() {
+  return estado.segundosRestantes < (estado.niveles[estado.nivelActual]?.minutos || 15) * 60;
+}
+
+function abrirPestana(nombre) {
+  document.querySelector(`.tab-btn[data-tab="${nombre}"]`).click();
 }
 
 // Pestañas
@@ -204,9 +278,18 @@ document.getElementById('btn-start').addEventListener('click', () => {
   dibujarReloj();
 });
 
-document.getElementById('btn-next').addEventListener('click', () => siguienteNivel(enMarcha));
+document.getElementById('btn-next').addEventListener('click', async () => {
+  const pendiente = breakSinConteo() && estado.niveles[estado.nivelActual].descanso;
+  if (pendiente) {
+    if (!await confirmar('Falta contar las fichas', 'Todavía no guardas el conteo de fichas de este break. ¿Terminar el break de todas formas?', 'Terminar break')) return;
+  } else if (relojAvanzado() || estado.nivelActual + 1 >= estado.niveles.length) {
+    if (!await confirmar('¿Pasar al siguiente nivel?', 'Se perderá el tiempo que queda del nivel actual.', 'Pasar de nivel')) return;
+  }
+  siguienteNivel(enMarcha);
+});
 
-document.getElementById('btn-reset-clock').addEventListener('click', () => {
+document.getElementById('btn-reset-clock').addEventListener('click', async () => {
+  if (relojAvanzado() && !await confirmar('¿Reiniciar el nivel?', 'El reloj volverá al tiempo completo de este nivel.', 'Reiniciar nivel')) return;
   const lvl = estado.niveles[estado.nivelActual] || { minutos: 15 };
   fijarSegundos((lvl.minutos || 15) * 60);
   guardar();
@@ -214,8 +297,9 @@ document.getElementById('btn-reset-clock').addEventListener('click', () => {
 });
 
 document.querySelectorAll('[data-min]').forEach(btn => {
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', async () => {
     const mins = Number(btn.dataset.min);
+    if (relojAvanzado() && !await confirmar('¿Cambiar la duración?', `El reloj de este nivel empezará de nuevo en ${mins} minutos.`, 'Cambiar')) return;
     if (estado.niveles[estado.nivelActual]) {
       estado.niveles[estado.nivelActual].minutos = mins;
     }
@@ -231,19 +315,21 @@ document.getElementById('form-player').addEventListener('submit', e => {
   const nombre = document.getElementById('p-name').value.trim();
   const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
   if (!nombre) return;
-  estado.jugadores.push({ id: nuevoId(), nombre, fichas, recompras: 0, activo: true });
+  estado.jugadores.push({ id: nuevoId(), nombre, fichas, entregadas: fichas, recompras: 0, activo: true });
   document.getElementById('p-name').value = '';
   asignarActivosAMesas();
   guardar();
   dibujar();
 });
 
-document.getElementById('btn-demo-20').addEventListener('click', () => {
+document.getElementById('btn-demo-20').addEventListener('click', async () => {
+  if (estado.jugadores.length && !await confirmar('¿Cargar 20 jugadores de prueba?', `Ya hay ${estado.jugadores.length} jugadores inscritos. Se agregarán 20 más y se sortearán de nuevo todas las mesas.`, 'Cargar 20')) return;
   for (let i = 1; i <= 20; i++) {
     estado.jugadores.push({
       id: nuevoId(),
       nombre: `Jugador ${String(i).padStart(2, '0')}`,
       fichas: 10000,
+      entregadas: 10000,
       recompras: 0,
       activo: true
     });
@@ -267,33 +353,36 @@ document.getElementById('input-importar').addEventListener('change', e => {
   const archivo = e.target.files?.[0];
   if (!archivo) return;
   const lector = new FileReader();
-  lector.onload = () => {
+  lector.onload = async () => {
     try {
       const datos = JSON.parse(String(lector.result || '{}'));
       if (!Array.isArray(datos.jugadores) || !Array.isArray(datos.niveles)) {
-        alert('El archivo JSON no tiene una estructura de torneo válida.');
+        avisar('Archivo no válido', 'El archivo JSON no tiene una estructura de torneo válida.');
         return;
       }
+      if (estado.jugadores.length && !await confirmar('¿Reemplazar el torneo actual?', `Se perderán los datos actuales (${estado.jugadores.length} jugadores, mesas, niveles y conteos) y se usarán los del archivo.\nSi los necesitas, cancela y exporta un respaldo primero.`, 'Reemplazar')) return;
       enMarcha = false;
       clearInterval(idTemporizador);
       idTemporizador = null;
-      estado = { ...estadoInicial(), ...datos };
+      estado = normalizar(datos);
+      claveConteo = '';
       guardar();
       dibujar();
     } catch {
-      alert('No se pudo leer el archivo JSON.');
+      avisar('Archivo no válido', 'No se pudo leer el archivo JSON.');
     }
   };
   lector.readAsText(archivo);
   e.target.value = '';
 });
 
-document.getElementById('btn-wipe').addEventListener('click', () => {
-  if (!confirm('¿Reiniciar todo el torneo y borrar los datos guardados en el navegador?')) return;
+document.getElementById('btn-wipe').addEventListener('click', async () => {
+  if (!await confirmar('¿Borrar todo el torneo?', `Se borrarán ${estado.jugadores.length} jugadores, las mesas, los niveles, las fichas y los conteos. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe BORRAR para confirmar.`, 'Borrar todo', 'BORRAR')) return;
   enMarcha = false;
   clearInterval(idTemporizador);
   idTemporizador = null;
   estado = estadoInicial();
+  claveConteo = '';
   try {
     localStorage.removeItem(CLAVE_GUARDADO);
     sessionStorage.removeItem(CLAVE_RESPALDO);
@@ -345,7 +434,8 @@ function asignarActivosAMesas() {
   estado.mesas = estado.mesas.filter(m => m.asientos.length > 0);
 }
 
-document.getElementById('btn-balance').addEventListener('click', () => {
+document.getElementById('btn-balance').addEventListener('click', async () => {
+  if (estado.mesas.length && !await confirmar('¿Sortear las mesas de nuevo?', 'Todos los jugadores cambiarán de mesa y de asiento. La distribución actual se perderá.', 'Sortear')) return;
   balancearMesas(true);
   guardar();
   dibujar();
@@ -353,7 +443,7 @@ document.getElementById('btn-balance').addEventListener('click', () => {
 
 // Niveles
 document.getElementById('btn-add-level').addEventListener('click', () => {
-  const ultimo = estado.niveles[estado.niveles.length - 1] || { minutos: 20, ciegaMenor: 1000, ciegaMayor: 2000, ante: 200 };
+  const ultimo = estado.niveles.filter(n => !n.descanso).pop() || { minutos: 20, ciegaMenor: 1000, ciegaMayor: 2000, ante: 200 };
   estado.niveles.push({
     minutos: ultimo.minutos,
     ciegaMenor: ultimo.ciegaMenor * 2,
@@ -370,7 +460,7 @@ function mesaDeJugador(jugadorId) {
 }
 
 function dibujarReloj() {
-  const lvl = estado.niveles[estado.nivelActual] || { minutos: 15, ciegaMenor: 100, ciegaMayor: 200, ante: 0 };
+  const lvl = nivelDeJuego(estado.niveles, estado.nivelActual);
   const sig = estado.niveles[estado.nivelActual + 1];
   const min = Math.floor(estado.segundosRestantes / 60);
   const seg = estado.segundosRestantes % 60;
@@ -379,13 +469,140 @@ function dibujarReloj() {
   relojEl.classList.toggle('alert', estado.segundosRestantes <= 60 && estado.segundosRestantes > 0);
 
   document.getElementById('lvl-tag').textContent =
-    `Nivel ${estado.nivelActual + 1} de ${estado.niveles.length} • ${enMarcha ? 'EN JUEGO' : 'EN PAUSA'}`;
+    `${etiquetaNivel(estado.niveles, estado.nivelActual)} • ${enMarcha ? 'EN JUEGO' : 'EN PAUSA'}`;
   document.getElementById('b-sb').textContent = formatoNumero(lvl.ciegaMenor);
   document.getElementById('b-bb').textContent = formatoNumero(lvl.ciegaMayor);
   document.getElementById('b-ante').textContent = formatoNumero(lvl.ante);
-  document.getElementById('b-next').textContent = sig ? `${formatoNumero(sig.ciegaMenor)} / ${formatoNumero(sig.ciegaMayor)}` : 'Último nivel';
+  document.getElementById('b-next').textContent = describirNivel(sig);
   document.getElementById('btn-start').textContent = enMarcha ? 'Pausar' : 'Iniciar';
+  dibujarAvisoBreak();
 }
+
+function dibujarAvisoBreak() {
+  const pendiente = breakSinConteo();
+  const aviso = document.getElementById('aviso-break');
+  aviso.hidden = !pendiente;
+  if (!pendiente) return;
+  const enBreak = estado.niveles[estado.nivelActual] === pendiente;
+  aviso.classList.toggle('atrasado', !enBreak);
+  document.getElementById('aviso-break-titulo').textContent = enBreak
+    ? 'BREAK: hay que contar las fichas de los participantes'
+    : 'El break terminó sin el conteo de fichas';
+  document.getElementById('aviso-break-texto').textContent = enBreak
+    ? 'Guarda el conteo antes de que termine el break.'
+    : 'Haz el conteo lo antes posible para mantener el control del torneo.';
+}
+
+document.getElementById('btn-ir-conteo').addEventListener('click', () => abrirPestana('conteo'));
+
+document.getElementById('btn-omitir-conteo').addEventListener('click', async () => {
+  const pendiente = breakSinConteo();
+  if (!pendiente || !await confirmar('¿Omitir este conteo?', 'No quedará registro del control de fichas de este break.', 'Omitir conteo')) return;
+  pendiente.conteoOmitido = true;
+  guardar();
+  dibujar();
+});
+
+// Conteo de fichas
+let claveConteo = '';
+
+function jugadoresPorMesa() {
+  return estado.mesas.flatMap(m => m.asientos.map(id => estado.jugadores.find(j => j.id === id))).filter(j => j?.activo);
+}
+
+function resumenConteo() {
+  const jugadores = jugadoresPorMesa();
+  const contados = jugadores.filter(j => estado.conteo[j.id] !== undefined);
+  const entregadas = estado.jugadores.reduce((acc, j) => acc + Number(j.entregadas || 0), 0);
+  const contadas = contados.reduce((acc, j) => acc + estado.conteo[j.id], 0);
+  return { jugadores, entregadas, contadas, porContar: jugadores.length - contados.length, diferencia: contadas - entregadas };
+}
+
+function textoDiferencia(d) {
+  if (!d) return 'Cuadra';
+  return d < 0 ? `Faltan ${formatoNumero(-d)}` : `Sobran ${formatoNumero(d)}`;
+}
+
+function dibujarResumenConteo() {
+  const r = resumenConteo();
+  document.getElementById('conteo-entregadas').textContent = formatoNumero(r.entregadas);
+  document.getElementById('conteo-contadas').textContent = formatoNumero(r.contadas);
+  const el = document.getElementById('conteo-resultado');
+  el.textContent = !r.jugadores.length ? '—'
+    : r.porContar ? `${r.porContar} jugador(es) por contar`
+    : textoDiferencia(r.diferencia);
+  el.className = !r.jugadores.length ? '' : r.porContar ? 'txt-warn' : r.diferencia ? 'txt-error' : 'txt-ok';
+}
+
+function dibujarConteo() {
+  // Solo se rehace la tabla si cambió la lista, para no interrumpir a quien está anotando
+  const jugadores = jugadoresPorMesa();
+  const clave = JSON.stringify(jugadores.map(j => [j.id, j.nombre, j.fichas, mesaDeJugador(j.id)]));
+  if (clave !== claveConteo) {
+    claveConteo = clave;
+    const tbody = document.getElementById('tbody-conteo');
+    tbody.innerHTML = jugadores.map(j => `
+      <tr>
+        <td>${mesaDeJugador(j.id)}</td>
+        <td><strong>${escapar(j.nombre)}</strong></td>
+        <td>${formatoNumero(j.fichas)}</td>
+        <td><input type="number" min="0" step="1" data-conteo="${escapar(j.id)}" value="${estado.conteo[j.id] ?? ''}" aria-label="Fichas contadas de ${escapar(j.nombre)}" /></td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="muted">Sin jugadores activos.</td></tr>';
+    tbody.querySelectorAll('[data-conteo]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        if (inp.value === '') delete estado.conteo[inp.dataset.conteo];
+        else estado.conteo[inp.dataset.conteo] = Math.max(0, Number(inp.value) || 0);
+        guardar();
+        dibujarResumenConteo();
+      });
+    });
+  }
+  dibujarResumenConteo();
+
+  document.getElementById('tbody-conteos').innerHTML = [...estado.conteos].reverse().map(c => `
+    <tr>
+      <td>${escapar(c.fecha)}</td>
+      <td>${escapar(c.momento)}</td>
+      <td>${formatoNumero(c.entregadas)}</td>
+      <td>${formatoNumero(c.contadas)}</td>
+      <td><span class="badge ${c.contadas === c.entregadas ? 'b-green' : 'b-red'}">${textoDiferencia(c.contadas - c.entregadas)}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" class="muted">Todavía no hay conteos guardados.</td></tr>';
+}
+
+document.getElementById('btn-guardar-conteo').addEventListener('click', async () => {
+  const r = resumenConteo();
+  if (!r.jugadores.length) return;
+  if (r.porContar) {
+    await avisar('Conteo incompleto', `Falta anotar las fichas de ${r.porContar} jugador(es). Si alguno ya perdió, márcalo como eliminado en Base de Jugadores.`);
+    return;
+  }
+  if (r.diferencia && !await confirmar('El conteo no cuadra', `Entregadas: ${formatoNumero(r.entregadas)}\nContadas: ${formatoNumero(r.contadas)}\n${textoDiferencia(r.diferencia)} fichas.\n\nRevisa las mesas antes de seguir. ¿Guardar de todas formas?`, 'Guardar con diferencia')) return;
+  const pendiente = breakSinConteo();
+  r.jugadores.forEach(j => { j.fichas = estado.conteo[j.id]; });
+  estado.conteos.push({
+    fecha: formatearFechaHora(),
+    momento: etiquetaNivel(estado.niveles, estado.nivelActual),
+    breakId: pendiente ? pendiente.id : null,
+    entregadas: r.entregadas,
+    contadas: r.contadas,
+    detalle: r.jugadores.map(j => ({ nombre: j.nombre, fichas: j.fichas }))
+  });
+  estado.conteo = {};
+  claveConteo = '';
+  guardar();
+  dibujar();
+});
+
+document.getElementById('btn-vaciar-conteo').addEventListener('click', async () => {
+  if (!Object.keys(estado.conteo).length) return;
+  if (!await confirmar('¿Vaciar lo anotado?', 'Se borrarán las cantidades anotadas que aún no guardas. El historial no cambia.', 'Vaciar')) return;
+  estado.conteo = {};
+  claveConteo = '';
+  guardar();
+  dibujar();
+});
 
 function dibujarDenominaciones() {
   const contenedor = document.getElementById('fichas-container');
@@ -422,6 +639,7 @@ function dibujarDenominaciones() {
 function dibujar() {
   dibujarReloj();
   dibujarDenominaciones();
+  dibujarConteo();
 
   const activos = estado.jugadores.filter(j => j.activo);
   const totalFichas = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
@@ -489,6 +707,7 @@ function dibujar() {
       <td>${idx + 1}</td>
       <td><strong>${escapar(j.nombre)}</strong></td>
       <td><input type="number" step="100" value="${j.fichas}" data-fichas="${j.id}" /></td>
+      <td><input type="number" min="0" step="100" value="${j.entregadas}" data-entregadas="${j.id}" /></td>
       <td>${j.recompras}</td>
       <td><span class="badge ${j.activo ? 'b-green' : 'b-red'}">${j.activo ? 'Activo' : 'Eliminado'}</span></td>
       <td style="display:flex; gap:5px; flex-wrap:wrap;">
@@ -507,22 +726,32 @@ function dibujar() {
     });
   });
 
+  tbodyPlayers.querySelectorAll('[data-entregadas]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const j = estado.jugadores.find(x => x.id === inp.dataset.entregadas);
+      if (j) { j.entregadas = Math.max(0, Number(inp.value) || 0); guardar(); dibujar(); }
+    });
+  });
+
   tbodyPlayers.querySelectorAll('[data-recompra]').forEach(btn => {
     btn.addEventListener('click', () => {
       const j = estado.jugadores.find(x => x.id === btn.dataset.recompra);
-      if (j) { j.fichas += 10000; j.recompras += 1; j.activo = true; asignarActivosAMesas(); guardar(); dibujar(); }
+      if (j) { j.fichas += 10000; j.entregadas += 10000; j.recompras += 1; j.activo = true; asignarActivosAMesas(); guardar(); dibujar(); }
     });
   });
 
   tbodyPlayers.querySelectorAll('[data-eliminar]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const j = estado.jugadores.find(x => x.id === btn.dataset.eliminar);
-      if (j) { j.activo = !j.activo; if (!j.activo) j.fichas = 0; asignarActivosAMesas(); guardar(); dibujar(); }
+      if (j?.activo && !await confirmar(`¿Eliminar a ${j.nombre} del torneo?`, `Quedará con 0 fichas (ahora tiene ${formatoNumero(j.fichas)}) y dejará libre su asiento. Si te equivocas, “Reingresar” le devuelve sus fichas.`, 'Eliminar')) return;
+      if (j) { j.activo = !j.activo; if (!j.activo) { j.fichasAntes = j.fichas; j.fichas = 0; } else if (!j.fichas) { j.fichas = j.fichasAntes || 0; } asignarActivosAMesas(); guardar(); dibujar(); }
     });
   });
 
   tbodyPlayers.querySelectorAll('[data-borrar]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
+      const j = estado.jugadores.find(x => x.id === btn.dataset.borrar);
+      if (!j || !await confirmar(`¿Borrar a ${j.nombre}?`, 'Se borrará por completo, con sus fichas y recompras, y no se puede deshacer.\nSi ya jugó y perdió, usa “Eliminar”: así sus fichas siguen contando en el control.', 'Borrar jugador')) return;
       estado.jugadores = estado.jugadores.filter(x => x.id !== btn.dataset.borrar);
       asignarActivosAMesas();
       guardar();
@@ -534,21 +763,38 @@ function dibujar() {
   tbodyLevels.innerHTML = '';
   estado.niveles.forEach((lvl, i) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>Nivel ${i + 1}</strong> ${i === estado.nivelActual ? '<span class="badge b-green">Actual</span>' : ''}</td>
+    const actual = i === estado.nivelActual ? '<span class="badge b-green">Actual</span>' : '';
+    tr.innerHTML = lvl.descanso ? `
+      <td><strong class="txt-warn">Break</strong> ${actual}</td>
+      <td><input type="number" min="1" value="${lvl.minutos}" data-l="${i}" data-f="minutos" /></td>
+      <td colspan="3" class="muted">Descanso y conteo de fichas</td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button class="secondary small" data-ir-nivel="${i}">Ir al break</button>
+        <button class="danger small" data-quitar-break="${i}">Quitar</button>
+      </td>
+    ` : `
+      <td><strong>Nivel ${estado.niveles.slice(0, i + 1).filter(n => !n.descanso).length}</strong> ${actual}</td>
       <td><input type="number" min="1" value="${lvl.minutos}" data-l="${i}" data-f="minutos" /></td>
       <td><input type="number" min="0" step="50" value="${lvl.ciegaMenor}" data-l="${i}" data-f="ciegaMenor" /></td>
       <td><input type="number" min="0" step="50" value="${lvl.ciegaMayor}" data-l="${i}" data-f="ciegaMayor" /></td>
       <td><input type="number" min="0" step="50" value="${lvl.ante}" data-l="${i}" data-f="ante" /></td>
-      <td><button class="secondary small" data-ir-nivel="${i}">Ir a nivel</button></td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button class="secondary small" data-ir-nivel="${i}">Ir a nivel</button>
+        ${estado.niveles[i + 1]?.descanso ? '' : `<button class="warn small" data-agregar-break="${i}">+ Break</button>`}
+      </td>
     `;
     tbodyLevels.appendChild(tr);
   });
 
   tbodyLevels.querySelectorAll('input[data-l]').forEach(inp => {
-    inp.addEventListener('change', () => {
+    inp.addEventListener('change', async () => {
       const i = Number(inp.dataset.l);
       const f = inp.dataset.f;
+      if (i === estado.nivelActual && f === 'minutos' && relojAvanzado()
+        && !await confirmar('¿Cambiar la duración?', 'Es el nivel en juego: el reloj empezará de nuevo con los minutos nuevos.', 'Cambiar')) {
+        inp.value = estado.niveles[i].minutos;
+        return;
+      }
       estado.niveles[i][f] = Math.max(0, Number(inp.value) || 0);
       if (i === estado.nivelActual && f === 'minutos') {
         fijarSegundos(estado.niveles[i].minutos * 60);
@@ -558,9 +804,37 @@ function dibujar() {
     });
   });
 
-  tbodyLevels.querySelectorAll('[data-ir-nivel]').forEach(btn => {
+  tbodyLevels.querySelectorAll('[data-agregar-break]').forEach(btn => {
     btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.agregarBreak) + 1;
+      const yaPaso = i <= estado.nivelActual;
+      estado.niveles.splice(i, 0, { descanso: true, id: nuevoId(), minutos: 10, conteoOmitido: yaPaso });
+      if (yaPaso) estado.nivelActual += 1;
+      guardar();
+      dibujar();
+    });
+  });
+
+  tbodyLevels.querySelectorAll('[data-quitar-break]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const descanso = estado.niveles[Number(btn.dataset.quitarBreak)];
+      if (!await confirmar('¿Quitar este break?', 'Se eliminará de la estructura junto con su aviso de conteo de fichas.', 'Quitar break')) return;
+      const i = estado.niveles.indexOf(descanso);
+      if (i === estado.nivelActual) {
+        await avisar('Este break está en curso', 'Para terminarlo usa “Siguiente nivel”. Después lo puedes quitar.');
+        return;
+      }
+      estado.niveles.splice(i, 1);
+      if (i < estado.nivelActual) estado.nivelActual -= 1;
+      guardar();
+      dibujar();
+    });
+  });
+
+  tbodyLevels.querySelectorAll('[data-ir-nivel]').forEach(btn => {
+    btn.addEventListener('click', async () => {
       const i = Number(btn.dataset.irNivel);
+      if (relojAvanzado() && !await confirmar('¿Cambiar de nivel?', 'Se perderá el tiempo que queda del nivel actual y el reloj partirá desde el inicio del nivel elegido.', 'Cambiar de nivel')) return;
       estado.nivelActual = i;
       fijarSegundos((estado.niveles[i].minutos || 15) * 60);
       guardar();
@@ -576,7 +850,7 @@ function escapar(s) {
 // Pantalla de TV: solo lee lo guardado por el director, nunca escribe
 document.getElementById('btn-tv').addEventListener('click', () => {
   const tv = window.open(location.href.split('#')[0] + '#tv', 'tv_torneo_holdem', 'popup,width=1280,height=720');
-  if (!tv) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para proyectar en la TV.'); return; }
+  if (!tv) { avisar('No se pudo abrir la pantalla de TV', 'El navegador bloqueó la ventana. Permite las ventanas emergentes para proyectar en la TV.'); return; }
   tv.focus();
 });
 
@@ -584,22 +858,26 @@ function dibujarTV() {
   const e = cargarEstado();
   const r = calcularReloj(e);
   const corriendo = e.enMarcha && !r.terminado;
-  const lvl = e.niveles[r.nivel] || NIVELES_INICIALES[0];
+  const enBreak = Boolean(e.niveles[r.nivel]?.descanso);
+  const minutosNivel = e.niveles[r.nivel]?.minutos || 15;
+  const lvl = nivelDeJuego(e.niveles, r.nivel);
   const sig = e.niveles[r.nivel + 1];
   const poner = (id, texto) => { document.getElementById(id).textContent = texto; };
 
   poner('tv-reloj', `${String(Math.floor(r.segundos / 60)).padStart(2, '0')}:${String(r.segundos % 60).padStart(2, '0')}`);
   document.getElementById('tv-reloj').classList.toggle('alert', r.segundos <= 60 && r.segundos > 0);
   document.getElementById('tv-progreso').style.width =
-    `${Math.min(100, r.segundos / ((lvl.minutos || 15) * 60) * 100)}%`;
-  poner('tv-nivel', `Nivel ${r.nivel + 1} de ${e.niveles.length}`);
-  poner('tv-estado', corriendo ? 'EN JUEGO' : 'EN PAUSA');
+    `${Math.min(100, r.segundos / (minutosNivel * 60) * 100)}%`;
+  poner('tv-nivel', etiquetaNivel(e.niveles, r.nivel));
+  document.getElementById('tv-nivel').classList.toggle('txt-warn', enBreak);
+  poner('tv-ciegas-lbl', enBreak ? 'CIEGAS AL VOLVER' : 'CIEGAS');
+  document.getElementById('tv-linea-siguiente').hidden = enBreak;
+  document.getElementById('tv-aviso').hidden = !enBreak;
+  poner('tv-estado', !corriendo ? 'EN PAUSA' : enBreak ? 'DESCANSO' : 'EN JUEGO');
   document.getElementById('tv-estado').className = `tv-estado badge ${corriendo ? 'b-green' : 'b-warn'}`;
   poner('tv-ciegas', `${formatoNumero(lvl.ciegaMenor)} / ${formatoNumero(lvl.ciegaMayor)}`);
   poner('tv-ante', formatoNumero(lvl.ante));
-  poner('tv-siguiente', sig
-    ? `${formatoNumero(sig.ciegaMenor)} / ${formatoNumero(sig.ciegaMayor)}${sig.ante ? ` • Ante ${formatoNumero(sig.ante)}` : ''}`
-    : 'Último nivel');
+  poner('tv-siguiente', describirNivel(sig));
 
   const activos = e.jugadores.filter(j => j.activo);
   const total = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);

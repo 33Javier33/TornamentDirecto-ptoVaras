@@ -28,12 +28,25 @@
       <button class="tab-btn" data-tab="jugadores">3. Base de Jugadores</button>
       <button class="tab-btn" data-tab="ciegas">4. Estructura Ciegas</button>
       <button class="tab-btn" data-tab="fichas">5. Fichas</button>
+      <button class="tab-btn" data-tab="conteo">6. Conteo</button>
       <button class="blue" id="btn-tv" type="button">📺 Proyectar en TV</button>
     </nav>
   </div>
 </header>
 
 <main>
+  <!-- Aviso de conteo en cada break -->
+  <div id="aviso-break" class="aviso-break" hidden>
+    <div>
+      <strong id="aviso-break-titulo"></strong>
+      <p id="aviso-break-texto"></p>
+    </div>
+    <div class="row">
+      <button type="button" class="small" id="btn-ir-conteo">Contar fichas</button>
+      <button type="button" class="secondary small" id="btn-omitir-conteo">Omitir</button>
+    </div>
+  </div>
+
   <div class="kpi-grid">
     <div class="kpi"><div class="val" id="k-activos">0</div><div class="lbl">Jugadores activos</div></div>
     <div class="kpi"><div class="val" id="k-mesas">0</div><div class="lbl">Mesas abiertas (máx. 10)</div></div>
@@ -138,6 +151,7 @@
               <th>#</th>
               <th>Jugador</th>
               <th>Fichas</th>
+              <th>Entregadas</th>
               <th>Recompras</th>
               <th>Estado</th>
               <th>Acciones</th>
@@ -153,7 +167,7 @@
   <section id="view-ciegas" class="view">
     <div class="card">
       <h2>Estructura de ciegas y duración por nivel</h2>
-      <p class="muted" style="margin-bottom:10px;">Puedes ajustar minutos (15, 20, 30, etc.), Ciega menor, Ciega mayor y Ante de cada nivel.</p>
+      <p class="muted" style="margin-bottom:10px;">Puedes ajustar minutos (15, 20, 30, etc.), Ciega menor, Ciega mayor y Ante de cada nivel. Con “+ Break” agregas un descanso después de ese nivel; en cada break se avisa que hay que contar las fichas.</p>
       <div class="row" style="margin-bottom:10px;">
         <button id="btn-add-level" class="blue small">+ Agregar nivel</button>
       </div>
@@ -183,7 +197,56 @@
       <div id="fichas-container" class="fichas-grid"></div>
     </div>
   </section>
+
+  <!-- 6. CONTEO -->
+  <section id="view-conteo" class="view">
+    <div class="card">
+      <h2>Conteo de fichas de los participantes</h2>
+      <p class="muted">Anota el total de fichas de cada jugador activo. La suma debe ser igual a las fichas entregadas (inscripciones más recompras).</p>
+      <div class="conteo-resumen">
+        <div><span class="muted">Entregadas</span><strong id="conteo-entregadas">0</strong></div>
+        <div><span class="muted">Contadas</span><strong id="conteo-contadas">0</strong></div>
+        <div><span class="muted">Resultado</span><strong id="conteo-resultado">—</strong></div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Mesa</th><th>Jugador</th><th>Fichas registradas</th><th>Fichas contadas</th></tr>
+          </thead>
+          <tbody id="tbody-conteo"></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button type="button" id="btn-guardar-conteo">Guardar conteo</button>
+        <button type="button" class="secondary" id="btn-vaciar-conteo">Vaciar lo anotado</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Historial de conteos</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Fecha</th><th>Momento</th><th>Entregadas</th><th>Contadas</th><th>Resultado</th></tr>
+          </thead>
+          <tbody id="tbody-conteos"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </main>
+
+<!-- VENTANA DE ADVERTENCIA (no detiene el reloj ni la TV) -->
+<dialog id="dialogo">
+  <form method="dialog">
+    <h2 id="dialogo-titulo"></h2>
+    <p id="dialogo-texto"></p>
+    <input id="dialogo-palabra" type="text" autocomplete="off" aria-label="Palabra de confirmación" />
+    <div class="row" style="justify-content:flex-end;">
+      <button class="secondary" id="dialogo-cancelar" value="">Cancelar</button>
+      <button class="danger" id="dialogo-aceptar" value="si">Aceptar</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- PANTALLA PROYECTADA EN TV (se abre con #tv) -->
 <div id="pantalla-tv">
@@ -197,10 +260,11 @@
     <div class="tv-reloj" id="tv-reloj">00:00</div>
     <div class="tv-barra"><div id="tv-progreso"></div></div>
     <div class="tv-ciegas">
-      <div><div class="tv-lbl">CIEGAS</div><div class="tv-val" id="tv-ciegas">—</div></div>
+      <div><div class="tv-lbl" id="tv-ciegas-lbl">CIEGAS</div><div class="tv-val" id="tv-ciegas">—</div></div>
       <div><div class="tv-lbl">ANTE</div><div class="tv-val" id="tv-ante">—</div></div>
     </div>
-    <div class="tv-siguiente">Siguiente nivel: <strong id="tv-siguiente">—</strong></div>
+    <div class="tv-siguiente" id="tv-linea-siguiente">Siguiente nivel: <strong id="tv-siguiente">—</strong></div>
+    <div class="tv-aviso" id="tv-aviso" hidden>Conteo de fichas: deja tus fichas en la mesa</div>
   </div>
   <div class="tv-lateral">
     <h2>Líderes en fichas</h2>

@@ -250,6 +250,43 @@ th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
 tr:last-child td { border-bottom: none; }
 td input[type="number"] { width: 95px; padding: 5px 7px; }
 
+[hidden] { display: none !important; }
+
+/* Advertencias */
+#dialogo {
+  margin: auto;
+  width: min(440px, 92vw);
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+#dialogo::backdrop { background: rgba(0, 0, 0, 0.7); }
+#dialogo h2 { font-size: 1.1rem; color: var(--warn); margin-bottom: 8px; }
+#dialogo p { white-space: pre-line; margin-bottom: 16px; }
+#dialogo input { width: 100%; margin-bottom: 16px; }
+.aviso-break {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #3a2a08;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.aviso-break.atrasado { background: #3d1216; border-color: var(--danger); }
+
+/* Conteo de fichas */
+.conteo-resumen { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 14px 0; }
+.conteo-resumen strong { display: block; font-size: 1.3rem; }
+.txt-ok { color: var(--accent); }
+.txt-warn { color: var(--warn); }
+.txt-error { color: var(--danger); }
+
 /* Fichas y sus valores */
 .fichas-grid {
   display: grid;
@@ -315,6 +352,7 @@ body.modo-tv #pantalla-tv {
   min-height: 0;
 }
 .tv-nivel { font-size: min(2.8vw, 5vh); font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+.tv-nivel.txt-warn { color: var(--warn); }
 .tv-reloj { font-size: min(18vw, 32vh); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .tv-reloj.alert { color: var(--danger); }
 .tv-barra { height: 1.4vh; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
@@ -323,6 +361,7 @@ body.modo-tv #pantalla-tv {
 .tv-lbl { font-size: min(1.4vw, 2.5vh); color: var(--muted); font-weight: 700; }
 .tv-ciegas .tv-val { font-size: min(4.2vw, 7.5vh); font-weight: 900; line-height: 1.15; white-space: nowrap; }
 .tv-siguiente { font-size: min(2vw, 3.6vh); color: var(--muted); }
+.tv-aviso { font-size: min(2.2vw, 4vh); font-weight: 800; color: var(--warn); }
 .tv-siguiente strong { color: var(--accent-2); }
 .tv-lateral {
   background: var(--panel);
