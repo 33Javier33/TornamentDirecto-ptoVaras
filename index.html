@@ -27,6 +27,7 @@
       <button class="tab-btn" data-tab="mesas">2. Mesas (Máx. 10)</button>
       <button class="tab-btn" data-tab="jugadores">3. Base de Jugadores</button>
       <button class="tab-btn" data-tab="ciegas">4. Estructura Ciegas</button>
+      <button class="tab-btn" data-tab="fichas">5. Fichas</button>
       <button class="blue" id="btn-tv" type="button">📺 Proyectar en TV</button>
     </nav>
   </div>
@@ -173,6 +174,15 @@
       </div>
     </div>
   </section>
+
+  <!-- 5. FICHAS -->
+  <section id="view-fichas" class="view">
+    <div class="card">
+      <h2>Fichas del torneo y su valor</h2>
+      <p class="muted">Cambia el color y el valor de cada ficha; la pantalla de TV se actualiza al instante. Con valor 0 la ficha no se muestra en la TV.</p>
+      <div id="fichas-container" class="fichas-grid"></div>
+    </div>
+  </section>
 </main>
 
 <!-- PANTALLA PROYECTADA EN TV (se abre con #tv) -->
@@ -195,6 +205,10 @@
   <div class="tv-lateral">
     <h2>Líderes en fichas</h2>
     <div id="tv-lideres"></div>
+    <div id="tv-panel-valores">
+      <h2>Valor de las fichas</h2>
+      <div id="tv-valores"></div>
+    </div>
   </div>
   <div class="tv-datos">
     <div><div class="tv-val" id="tv-jugadores">0</div><div class="tv-lbl">Jugadores activos</div></div>

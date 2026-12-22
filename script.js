@@ -11,6 +11,14 @@ const NIVELES_INICIALES = [
   { minutos: 30, ciegaMenor: 2000, ciegaMayor: 4000, ante: 500 }
 ];
 
+const DENOMINACIONES_INICIALES = [
+  { color: '#15803d', valor: 25 },
+  { color: '#1f2937', valor: 100 },
+  { color: '#7e22ce', valor: 500 },
+  { color: '#eab308', valor: 1000 },
+  { color: '#dc2626', valor: 5000 }
+];
+
 const MODO_TV = location.hash === '#tv';
 
 let estado = cargarEstado();
@@ -27,6 +35,7 @@ function estadoInicial() {
     jugadores: [],
     mesas: [],
     niveles: clonar(NIVELES_INICIALES),
+    denominaciones: clonar(DENOMINACIONES_INICIALES),
     nivelActual: 0,
     segundosRestantes: NIVELES_INICIALES[0].minutos * 60
   };
@@ -378,8 +387,41 @@ function dibujarReloj() {
   document.getElementById('btn-start').textContent = enMarcha ? 'Pausar' : 'Iniciar';
 }
 
+function dibujarDenominaciones() {
+  const contenedor = document.getElementById('fichas-container');
+  contenedor.innerHTML = estado.denominaciones.map((d, i) => `
+    <div class="ficha-item">
+      <div class="ficha-poker" style="--ficha:${escapar(d.color)}"></div>
+      <div class="field">
+        <label for="ficha-valor-${i}">Valor ficha ${i + 1}</label>
+        <input id="ficha-valor-${i}" type="number" min="0" step="1" value="${Number(d.valor) || 0}" />
+      </div>
+      <div class="field">
+        <label for="ficha-color-${i}">Color</label>
+        <input id="ficha-color-${i}" type="color" value="${escapar(d.color)}" />
+      </div>
+    </div>
+  `).join('');
+
+  estado.denominaciones.forEach((d, i) => {
+    const valorEl = document.getElementById(`ficha-valor-${i}`);
+    const colorEl = document.getElementById(`ficha-color-${i}`);
+    valorEl.addEventListener('change', () => {
+      d.valor = Math.max(0, Number(valorEl.value) || 0);
+      valorEl.value = d.valor;
+      guardar();
+    });
+    colorEl.addEventListener('input', () => {
+      d.color = colorEl.value;
+      contenedor.querySelectorAll('.ficha-poker')[i].style.setProperty('--ficha', d.color);
+      guardar();
+    });
+  });
+}
+
 function dibujar() {
   dibujarReloj();
+  dibujarDenominaciones();
 
   const activos = estado.jugadores.filter(j => j.activo);
   const totalFichas = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
@@ -568,9 +610,15 @@ function dibujarTV() {
 
   document.getElementById('tv-lideres').innerHTML = activos
     .sort((a, b) => b.fichas - a.fichas)
-    .slice(0, 8)
+    .slice(0, 5)
     .map((j, i) => `<div class="tv-lider"><span class="nombre">${i + 1}. ${escapar(j.nombre)}</span><strong>${formatoNumero(j.fichas)}</strong></div>`)
     .join('') || '<div class="tv-lider">Sin jugadores inscritos.</div>';
+
+  const valores = e.denominaciones.filter(d => d.valor > 0).sort((a, b) => a.valor - b.valor);
+  document.getElementById('tv-panel-valores').hidden = !valores.length;
+  document.getElementById('tv-valores').innerHTML = valores
+    .map(d => `<div class="tv-ficha"><div class="ficha-poker" style="--ficha:${escapar(d.color)}"></div><strong>${formatoNumero(d.valor)}</strong></div>`)
+    .join('');
 }
 
 function iniciarTV() {
