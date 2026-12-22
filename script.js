@@ -673,9 +673,14 @@ function dibujarDenominaciones() {
   const contenedor = document.getElementById('fichas-container');
   contenedor.innerHTML = estado.denominaciones.map((d, i) => `
     <div class="ficha-item">
+      <div class="ficha-orden">
+        <button type="button" class="secondary small" data-mover="-1" data-ficha="${i}" aria-label="Mover ficha ${i + 1} hacia la izquierda" ${i === 0 ? 'disabled' : ''}>◀</button>
+        <strong>Posición ${i + 1}</strong>
+        <button type="button" class="secondary small" data-mover="1" data-ficha="${i}" aria-label="Mover ficha ${i + 1} hacia la derecha" ${i === estado.denominaciones.length - 1 ? 'disabled' : ''}>▶</button>
+      </div>
       <div class="ficha-poker" style="--ficha:${escapar(d.color)}"></div>
       <div class="field">
-        <label for="ficha-valor-${i}">Valor ficha ${i + 1}</label>
+        <label for="ficha-valor-${i}">Valor</label>
         <input id="ficha-valor-${i}" type="number" min="0" step="1" value="${Number(d.valor) || 0}" />
       </div>
       <div class="field">
@@ -700,6 +705,21 @@ function dibujarDenominaciones() {
     });
   });
 }
+
+document.getElementById('fichas-container').addEventListener('click', e => {
+  const boton = e.target.closest('[data-mover]');
+  if (!boton) return;
+  const desde = Number(boton.dataset.ficha);
+  const hasta = desde + Number(boton.dataset.mover);
+  const lista = estado.denominaciones;
+  if (!lista[hasta]) return;
+  [lista[desde], lista[hasta]] = [lista[hasta], lista[desde]];
+  guardar();
+  dibujarDenominaciones();
+  // El foco sigue a la ficha para poder moverla varias veces seguidas
+  const siguiente = document.querySelector(`[data-ficha="${hasta}"][data-mover="${boton.dataset.mover}"]`);
+  (siguiente.disabled ? document.querySelector(`[data-ficha="${hasta}"]:not(:disabled)`) : siguiente).focus();
+});
 
 function dibujar() {
   dibujarReloj();
@@ -1275,7 +1295,7 @@ function dibujarTV() {
     .map((j, i) => `<div class="tv-lider"><span class="nombre">${i + 1}. ${escapar(j.nombre)}</span><strong>${formatoNumero(j.fichas)}</strong></div>`)
     .join('') || '<div class="tv-lider">Sin jugadores inscritos.</div>';
 
-  const valores = e.denominaciones.filter(d => d.valor > 0).sort((a, b) => a.valor - b.valor);
+  const valores = e.denominaciones.filter(d => d.valor > 0);
   document.getElementById('tv-panel-valores').hidden = !valores.length;
   document.getElementById('tv-valores').innerHTML = valores
     .map(d => `<div class="tv-ficha"><div class="ficha-poker" style="--ficha:${escapar(d.color)}"></div><strong>${formatoNumero(d.valor)}</strong></div>`)
