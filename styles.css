@@ -412,6 +412,8 @@ body.modo-tv #pantalla-tv {
   border-top: 1px solid var(--border);
   font-size: min(1.6vw, 2.9vh);
 }
+.tv-lider strong { white-space: nowrap; }
+#tv-titulo-lideres { white-space: nowrap; }
 .tv-lider .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tv-panel-valores { margin-top: 1.6vh; }
 #tv-valores { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2vh 0; }

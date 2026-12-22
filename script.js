@@ -646,14 +646,16 @@ document.getElementById('btn-guardar-conteo').addEventListener('click', async ()
   }
   if (r.diferencia && !await confirmar('El conteo no cuadra', `Entregadas: ${formatoNumero(r.entregadas)}\nContadas: ${formatoNumero(r.contadas)}\n${textoDiferencia(r.diferencia)} fichas.\n\nRevisa las mesas antes de seguir. ¿Guardar de todas formas?`, 'Guardar con diferencia')) return;
   const pendiente = breakSinConteo();
+  const detalle = r.jugadores.map(j => ({ id: j.id, nombre: j.nombre, antes: j.fichas, fichas: estado.conteo[j.id] }));
   r.jugadores.forEach(j => { j.fichas = estado.conteo[j.id]; });
   estado.conteos.push({
     fecha: formatearFechaHora(),
+    en: Date.now(),
     momento: etiquetaNivel(estado.niveles, estado.nivelActual),
     breakId: pendiente ? pendiente.id : null,
     entregadas: r.entregadas,
     contadas: r.contadas,
-    detalle: r.jugadores.map(j => ({ nombre: j.nombre, fichas: j.fichas }))
+    detalle
   });
   estado.conteo = {};
   claveConteo = '';
@@ -1258,6 +1260,34 @@ document.getElementById('btn-tv').addEventListener('click', () => {
   tv.focus();
 });
 
+const TV_POR_PAGINA = 5;
+const TV_SEGUNDOS_PAGINA = 8;
+
+// Normalmente muestra a los líderes. Al guardar un conteo recorre dos veces a
+// todos los jugadores, de a 5, indicando quién subió o bajó de fichas.
+function dibujarPosicionesTV(e, activos) {
+  const orden = [...activos].sort((a, b) => b.fichas - a.fichas);
+  const paginas = Math.ceil(orden.length / TV_POR_PAGINA);
+  const conteo = e.conteos[e.conteos.length - 1];
+  const paso = Math.floor((Date.now() - conteo?.en) / (TV_SEGUNDOS_PAGINA * 1000));
+  const mostrarConteo = paso >= 0 && paso < paginas * 2;
+  const desde = mostrarConteo ? (paso % paginas) * TV_POR_PAGINA : 0;
+  const visibles = orden.slice(desde, desde + TV_POR_PAGINA);
+
+  document.getElementById('tv-titulo-lideres').textContent = mostrarConteo
+    ? `Nuevo conteo${paginas > 1 ? ` (${paso % paginas + 1}/${paginas})` : ''}` : 'Líderes en fichas';
+  const cambio = j => {
+    const antes = mostrarConteo ? conteo.detalle.find(d => d.id === j.id)?.antes : undefined;
+    if (antes === undefined || antes === j.fichas) return '';
+    return j.fichas > antes ? '<span class="txt-ok">▲</span> ' : '<span class="txt-error">▼</span> ';
+  };
+  let html = visibles.map((j, i) =>
+    `<div class="tv-lider"><span class="nombre">${desde + i + 1}. ${escapar(j.nombre)}</span><strong>${cambio(j)}${formatoNumero(j.fichas)}</strong></div>`).join('');
+  // Filas vacías para que el panel no cambie de tamaño en la última página
+  if (mostrarConteo && paginas > 1) html += '<div class="tv-lider" style="visibility:hidden">&nbsp;</div>'.repeat(TV_POR_PAGINA - visibles.length);
+  document.getElementById('tv-lideres').innerHTML = html || '<div class="tv-lider">Sin jugadores inscritos.</div>';
+}
+
 function dibujarTV() {
   const e = cargarEstado();
   const r = calcularReloj(e);
@@ -1290,11 +1320,7 @@ function dibujarTV() {
   poner('tv-fichas', formatoNumero(total));
   poner('tv-promedio', formatoNumero(activos.length ? Math.round(total / activos.length) : 0));
 
-  document.getElementById('tv-lideres').innerHTML = activos
-    .sort((a, b) => b.fichas - a.fichas)
-    .slice(0, 5)
-    .map((j, i) => `<div class="tv-lider"><span class="nombre">${i + 1}. ${escapar(j.nombre)}</span><strong>${formatoNumero(j.fichas)}</strong></div>`)
-    .join('') || '<div class="tv-lider">Sin jugadores inscritos.</div>';
+  dibujarPosicionesTV(e, activos);
 
   const valores = e.denominaciones.filter(d => d.valor > 0);
   document.getElementById('tv-panel-valores').hidden = !valores.length;

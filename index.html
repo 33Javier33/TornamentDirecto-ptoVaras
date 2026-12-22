@@ -208,7 +208,7 @@
   <section id="view-conteo" class="view">
     <div class="card">
       <h2>Conteo de fichas de los participantes</h2>
-      <p class="muted">Anota el total de fichas de cada jugador activo. La suma debe ser igual a las fichas entregadas (inscripciones más recompras).</p>
+      <p class="muted">Anota el total de fichas de cada jugador activo. La suma debe ser igual a las fichas entregadas (inscripciones más recompras). Al guardar, los nuevos puntajes aparecen en la TV.</p>
       <div class="conteo-resumen">
         <div><span class="muted">Entregadas</span><strong id="conteo-entregadas">0</strong></div>
         <div><span class="muted">Contadas</span><strong id="conteo-contadas">0</strong></div>
@@ -223,7 +223,7 @@
         </table>
       </div>
       <div class="row" style="margin-top:12px;">
-        <button type="button" id="btn-guardar-conteo">Guardar conteo</button>
+        <button type="button" id="btn-guardar-conteo">Guardar conteo y mostrar en TV</button>
         <button type="button" class="secondary" id="btn-vaciar-conteo">Vaciar lo anotado</button>
       </div>
     </div>
@@ -323,7 +323,7 @@
     <div class="tv-aviso" id="tv-aviso" hidden>Conteo de fichas: deja tus fichas en la mesa</div>
   </div>
   <div class="tv-lateral">
-    <h2>Líderes en fichas</h2>
+    <h2 id="tv-titulo-lideres">Líderes en fichas</h2>
     <div id="tv-lideres"></div>
     <div id="tv-panel-valores">
       <h2>Valor de las fichas</h2>
