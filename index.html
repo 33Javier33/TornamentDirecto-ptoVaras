@@ -131,6 +131,7 @@
         </div>
         <button type="submit">+ Inscribir</button>
       </form>
+      <label id="opcion-nube" class="opcion-nube" hidden><input type="checkbox" id="p-nube" checked /> Guardar también como cliente en la nube</label>
       <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="secondary small" id="btn-demo-20">Cargar 20 jugadores (2 mesas llenas)</button>
         <button type="button" class="blue small" id="btn-exportar">Exportar respaldo JSON</button>
@@ -159,6 +160,37 @@
           </thead>
           <tbody id="tbody-players"></tbody>
         </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Clientes guardados en la nube</h2>
+      <p class="muted" id="nube-estado" role="status">Escribe la clave del director para conectar.</p>
+      <form id="form-nube" class="row" style="margin-top:10px;">
+        <div class="field" style="flex:0 1 260px;">
+          <label for="nube-clave">Clave del director</label>
+          <input id="nube-clave" type="password" autocomplete="off" required />
+        </div>
+        <button type="submit" class="blue">Conectar</button>
+      </form>
+      <div id="nube-panel" hidden>
+        <div class="row" style="margin:10px 0;">
+          <div class="field" style="flex:0 1 260px;">
+            <label for="cliente-buscar">Buscar cliente</label>
+            <input id="cliente-buscar" type="search" placeholder="Nombre o teléfono" />
+          </div>
+          <button type="button" id="btn-cliente-nuevo">+ Nuevo cliente</button>
+          <button type="button" class="secondary" id="btn-nube-actualizar">Actualizar</button>
+          <button type="button" class="secondary" id="btn-nube-salir">Desconectar</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Cliente</th><th>Teléfono</th><th>Nota</th><th>Acciones</th></tr>
+            </thead>
+            <tbody id="tbody-clientes"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
@@ -244,6 +276,18 @@
     <div class="row" style="justify-content:flex-end;">
       <button class="secondary" id="dialogo-cancelar" value="">Cancelar</button>
       <button class="danger" id="dialogo-aceptar" value="si">Aceptar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- VENTANA PARA EDITAR JUGADORES Y CLIENTES -->
+<dialog id="dialogo-datos">
+  <form method="dialog">
+    <h2 id="datos-titulo"></h2>
+    <div id="datos-campos"></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button type="button" class="secondary" id="datos-cancelar">Cancelar</button>
+      <button type="submit" value="si">Guardar</button>
     </div>
   </form>
 </dialog>

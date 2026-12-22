@@ -152,6 +152,33 @@ function confirmar(titulo, texto, aceptar = 'Aceptar', palabra = '') {
   });
 }
 
+// Pide datos en una ventana; devuelve un objeto con los valores o null si se cancela
+function pedirDatos(titulo, campos) {
+  const dialogo = document.getElementById('dialogo-datos');
+  document.getElementById('datos-titulo').textContent = titulo;
+  const contenedor = document.getElementById('datos-campos');
+  contenedor.innerHTML = campos.map(c => `
+    <div class="field">
+      <label for="dato-${c.id}">${escapar(c.etiqueta)}</label>
+      <input id="dato-${c.id}" type="${c.tipo || 'text'}" value="${escapar(c.valor ?? '')}" ${c.tipo === 'number' ? 'min="0" step="1"' : 'maxlength="200"'} ${c.obligatorio ? 'required' : ''} />
+    </div>
+  `).join('');
+  dialogo.returnValue = '';
+  dialogo.showModal();
+  contenedor.querySelector('input').focus();
+  return new Promise(resolver => {
+    dialogo.addEventListener('close', () => {
+      if (dialogo.returnValue !== 'si') return resolver(null);
+      resolver(Object.fromEntries(campos.map(c => {
+        const v = document.getElementById(`dato-${c.id}`).value.trim();
+        return [c.id, c.tipo === 'number' ? Math.max(0, Number(v) || 0) : v];
+      })));
+    }, { once: true });
+  });
+}
+
+document.getElementById('datos-cancelar').addEventListener('click', () => document.getElementById('dialogo-datos').close(''));
+
 function avisar(titulo, texto) {
   const respuesta = confirmar(titulo, texto, 'Entendido');
   document.getElementById('dialogo-cancelar').hidden = true;
@@ -315,11 +342,13 @@ document.getElementById('form-player').addEventListener('submit', e => {
   const nombre = document.getElementById('p-name').value.trim();
   const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
   if (!nombre) return;
-  estado.jugadores.push({ id: nuevoId(), nombre, fichas, entregadas: fichas, recompras: 0, activo: true });
+  const jugador = { id: nuevoId(), nombre, fichas, entregadas: fichas, recompras: 0, activo: true };
+  estado.jugadores.push(jugador);
   document.getElementById('p-name').value = '';
   asignarActivosAMesas();
   guardar();
   dibujar();
+  if (nubeConectada && document.getElementById('p-nube').checked) guardarJugadorComoCliente(jugador);
 });
 
 document.getElementById('btn-demo-20').addEventListener('click', async () => {
@@ -640,6 +669,7 @@ function dibujar() {
   dibujarReloj();
   dibujarDenominaciones();
   dibujarConteo();
+  dibujarClientes();
 
   const activos = estado.jugadores.filter(j => j.activo);
   const totalFichas = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
@@ -711,6 +741,7 @@ function dibujar() {
       <td>${j.recompras}</td>
       <td><span class="badge ${j.activo ? 'b-green' : 'b-red'}">${j.activo ? 'Activo' : 'Eliminado'}</span></td>
       <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button class="secondary small" data-editar="${j.id}">Editar</button>
         <button class="blue small" data-recompra="${j.id}">+Recompra</button>
         <button class="warn small" data-eliminar="${j.id}">${j.activo ? 'Eliminar' : 'Reingresar'}</button>
         <button class="danger small" data-borrar="${j.id}">Borrar</button>
@@ -731,6 +762,10 @@ function dibujar() {
       const j = estado.jugadores.find(x => x.id === inp.dataset.entregadas);
       if (j) { j.entregadas = Math.max(0, Number(inp.value) || 0); guardar(); dibujar(); }
     });
+  });
+
+  tbodyPlayers.querySelectorAll('[data-editar]').forEach(btn => {
+    btn.addEventListener('click', () => editarJugador(btn.dataset.editar));
   });
 
   tbodyPlayers.querySelectorAll('[data-recompra]').forEach(btn => {
@@ -847,6 +882,190 @@ function escapar(s) {
   return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
 
+async function editarJugador(id) {
+  const j = estado.jugadores.find(x => x.id === id);
+  if (!j) return;
+  const datos = await pedirDatos('Editar jugador', [
+    { id: 'nombre', etiqueta: 'Nombre / Apodo', valor: j.nombre, obligatorio: true },
+    { id: 'fichas', etiqueta: 'Fichas actuales', tipo: 'number', valor: j.fichas },
+    { id: 'entregadas', etiqueta: 'Fichas entregadas (inscripción + recompras)', tipo: 'number', valor: j.entregadas },
+    { id: 'recompras', etiqueta: 'Recompras', tipo: 'number', valor: j.recompras }
+  ]);
+  if (!datos) return;
+  if (!datos.nombre) { avisar('Falta el nombre', 'El jugador no se modificó.'); return; }
+  Object.assign(j, datos);
+  guardar();
+  dibujar();
+}
+
+// Clientes en la nube (Supabase). La tabla solo se abre con la clave del director:
+// ver supabase/torneo_clientes.sql. Si no hay internet, el torneo sigue igual.
+const NUBE_URL = 'https://teemahksasdougehrcly.supabase.co/rest/v1/rpc/';
+const NUBE_LLAVE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRlZW1haGtzYXNkb3VnZWhyY2x5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyOTkwNjIsImV4cCI6MjA5Njg3NTA2Mn0.EIQ7gRcwf3zYgvGESKw3s5lnZMABN_EuNWsrJK3L1zk';
+const CLAVE_NUBE = 'torneo_holdem_es_clave_nube';
+let nubeConectada = false;
+let claveDirector = '';
+let clientes = [];
+
+const ERRORES_NUBE = {
+  CLAVE_INCORRECTA: 'La clave no es correcta.',
+  CLIENTE_NO_EXISTE: 'Ese cliente ya no existe. Aprieta “Actualizar”.',
+  PGRST202: 'Falta crear la tabla en Supabase: ejecuta supabase/torneo_clientes.sql.',
+  23505: 'Ya existe otro cliente con ese nombre.',
+  23514: 'El nombre no puede quedar vacío.'
+};
+
+async function llamarNube(funcion, datos = {}) {
+  let r;
+  try {
+    r = await fetch(NUBE_URL + funcion, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: NUBE_LLAVE, Authorization: `Bearer ${NUBE_LLAVE}` },
+      body: JSON.stringify({ p_clave: claveDirector, ...datos })
+    });
+  } catch {
+    throw new Error('Sin conexión con la nube. Revisa el internet.');
+  }
+  const texto = await r.text();
+  let respuesta = null;
+  try { respuesta = texto ? JSON.parse(texto) : null; } catch {}
+  if (!r.ok) {
+    const error = new Error(ERRORES_NUBE[respuesta?.message] || ERRORES_NUBE[respuesta?.code] || `La nube respondió con un error (${r.status}).`);
+    error.claveIncorrecta = respuesta?.message === 'CLAVE_INCORRECTA';
+    throw error;
+  }
+  return respuesta;
+}
+
+function estadoNube(texto, esError = false) {
+  const el = document.getElementById('nube-estado');
+  el.textContent = texto;
+  el.className = esError ? 'txt-error' : 'muted';
+}
+
+function guardarClaveNube(clave) {
+  try {
+    if (clave) localStorage.setItem(CLAVE_NUBE, clave);
+    else localStorage.removeItem(CLAVE_NUBE);
+  } catch {}
+}
+
+function desconectarNube(texto, esError = false) {
+  nubeConectada = false;
+  claveDirector = '';
+  clientes = [];
+  guardarClaveNube('');
+  estadoNube(texto, esError);
+  dibujarClientes();
+}
+
+async function cargarClientes() {
+  estadoNube('Conectando con la nube…');
+  try {
+    clientes = await llamarNube('torneo_clientes_listar');
+    nubeConectada = true;
+    guardarClaveNube(claveDirector);
+    estadoNube(`Conectado • ${clientes.length} cliente(s) guardado(s)`);
+    dibujarClientes();
+  } catch (error) {
+    if (error.claveIncorrecta) desconectarNube(error.message, true);
+    else estadoNube(error.message, true);
+  }
+}
+
+// Ejecuta un cambio en la nube y refresca la lista; devuelve null si falló
+async function cambiarEnNube(funcion, datos) {
+  try {
+    const respuesta = await llamarNube(funcion, datos);
+    await cargarClientes();
+    return respuesta || true;
+  } catch (error) {
+    estadoNube(error.message, true);
+    await avisar('No se guardó en la nube', error.message);
+    return null;
+  }
+}
+
+async function guardarJugadorComoCliente(jugador) {
+  const cliente = await cambiarEnNube('torneo_clientes_guardar', { p_nombre: jugador.nombre });
+  if (!cliente) return;
+  jugador.clienteId = cliente.id;
+  guardar();
+  dibujarClientes();
+}
+
+function camposCliente(c = {}) {
+  return [
+    { id: 'nombre', etiqueta: 'Nombre / Apodo', valor: c.nombre, obligatorio: true },
+    { id: 'telefono', etiqueta: 'Teléfono (opcional)', tipo: 'tel', valor: c.telefono },
+    { id: 'nota', etiqueta: 'Nota (opcional)', valor: c.nota }
+  ];
+}
+
+function dibujarClientes() {
+  document.getElementById('form-nube').hidden = nubeConectada;
+  document.getElementById('nube-panel').hidden = !nubeConectada;
+  document.getElementById('opcion-nube').hidden = !nubeConectada;
+
+  const buscado = document.getElementById('cliente-buscar').value.trim().toLowerCase();
+  const visibles = clientes.filter(c => `${c.nombre} ${c.telefono}`.toLowerCase().includes(buscado));
+  const inscritos = new Set(estado.jugadores.map(j => j.clienteId).filter(Boolean));
+  document.getElementById('tbody-clientes').innerHTML = visibles.map(c => `
+    <tr>
+      <td><strong>${escapar(c.nombre)}</strong></td>
+      <td>${escapar(c.telefono)}</td>
+      <td>${escapar(c.nota)}</td>
+      <td style="display:flex; gap:5px; flex-wrap:wrap;">
+        ${inscritos.has(c.id)
+          ? '<span class="badge b-green">En el torneo</span>'
+          : `<button class="small" data-cliente-inscribir="${escapar(c.id)}">Inscribir</button>`}
+        <button class="secondary small" data-cliente-editar="${escapar(c.id)}">Editar</button>
+        <button class="danger small" data-cliente-borrar="${escapar(c.id)}">Borrar</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="muted">Sin clientes para mostrar.</td></tr>';
+}
+
+document.getElementById('form-nube').addEventListener('submit', e => {
+  e.preventDefault();
+  const campo = document.getElementById('nube-clave');
+  claveDirector = campo.value;
+  campo.value = '';
+  cargarClientes();
+});
+
+document.getElementById('btn-nube-actualizar').addEventListener('click', cargarClientes);
+document.getElementById('btn-nube-salir').addEventListener('click', () => desconectarNube('Desconectado. Los clientes siguen guardados en la nube.'));
+document.getElementById('cliente-buscar').addEventListener('input', dibujarClientes);
+
+document.getElementById('btn-cliente-nuevo').addEventListener('click', async () => {
+  const d = await pedirDatos('Nuevo cliente', camposCliente());
+  if (d) cambiarEnNube('torneo_clientes_guardar', { p_nombre: d.nombre, p_telefono: d.telefono, p_nota: d.nota });
+});
+
+document.getElementById('tbody-clientes').addEventListener('click', async e => {
+  const { clienteInscribir, clienteEditar, clienteBorrar } = e.target.dataset;
+  const c = clientes.find(x => x.id === (clienteInscribir || clienteEditar || clienteBorrar));
+  if (!c) return;
+  if (clienteInscribir) {
+    const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
+    estado.jugadores.push({ id: nuevoId(), clienteId: c.id, nombre: c.nombre, fichas, entregadas: fichas, recompras: 0, activo: true });
+    asignarActivosAMesas();
+    guardar();
+    dibujar();
+  } else if (clienteEditar) {
+    const d = await pedirDatos('Editar cliente', camposCliente(c));
+    if (d) cambiarEnNube('torneo_clientes_guardar', { p_id: c.id, p_nombre: d.nombre, p_telefono: d.telefono, p_nota: d.nota });
+  } else if (await confirmar(`¿Borrar a ${c.nombre} de los clientes?`, 'Se borrará de la nube y no se puede deshacer. Si está jugando, sigue en el torneo.', 'Borrar cliente')) {
+    cambiarEnNube('torneo_clientes_borrar', { p_id: c.id });
+  }
+});
+
+function iniciarNube() {
+  try { claveDirector = localStorage.getItem(CLAVE_NUBE) || ''; } catch {}
+  if (claveDirector) cargarClientes();
+}
+
 // Pantalla de TV: solo lee lo guardado por el director, nunca escribe
 document.getElementById('btn-tv').addEventListener('click', () => {
   const tv = window.open(location.href.split('#')[0] + '#tv', 'tv_torneo_holdem', 'popup,width=1280,height=720');
@@ -933,6 +1152,7 @@ if (MODO_TV) {
 
   guardar();
   dibujar();
+  iniciarNube();
 }
 
 // Uso sin internet e instalación como app (solo cuando se abre desde una web)
