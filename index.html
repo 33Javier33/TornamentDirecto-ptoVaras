@@ -29,6 +29,7 @@
       <button class="tab-btn" data-tab="ciegas">4. Estructura Ciegas</button>
       <button class="tab-btn" data-tab="fichas">5. Fichas</button>
       <button class="tab-btn" data-tab="conteo">6. Conteo</button>
+      <button class="tab-btn" data-tab="clientes">7. Clientes</button>
       <button class="blue" id="btn-tv" type="button">📺 Proyectar en TV</button>
     </nav>
   </div>
@@ -132,7 +133,10 @@
         <button type="submit">+ Inscribir</button>
       </form>
       <div id="sugerencias" class="sugerencias" hidden></div>
-      <p class="muted" id="ayuda-buscar" style="margin-top:8px;"></p>
+      <div class="row" id="ayuda-buscar" style="margin-top:8px; align-items:center;">
+        <p class="muted">Para buscar entre tus clientes, conecta la nube. Sin conexión puedes inscribir solo con el nombre.</p>
+        <button type="button" class="blue small" id="btn-ir-clientes">Conectar</button>
+      </div>
       <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="secondary small" id="btn-demo-20">Cargar 20 jugadores (2 mesas llenas)</button>
         <button type="button" class="blue small" id="btn-exportar">Exportar respaldo JSON</button>
@@ -161,40 +165,6 @@
           </thead>
           <tbody id="tbody-players"></tbody>
         </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Clientes guardados en la nube</h2>
-      <p class="muted" id="nube-estado" role="status">Escribe la clave del director para conectar.</p>
-      <form id="form-nube" class="row" style="margin-top:10px;">
-        <div class="field" style="flex:0 1 260px;">
-          <label for="nube-clave">Clave del director</label>
-          <input id="nube-clave" type="password" autocomplete="off" required />
-        </div>
-        <button type="submit" class="blue">Conectar</button>
-      </form>
-      <div id="nube-panel" hidden>
-        <div class="row" style="margin:10px 0;">
-          <div class="field" style="flex:0 1 260px;">
-            <label for="cliente-buscar">Buscar cliente</label>
-            <input id="cliente-buscar" type="search" placeholder="Nombre, apellido, documento o teléfono" />
-          </div>
-          <button type="button" id="btn-cliente-nuevo">+ Nuevo cliente</button>
-          <button type="button" class="blue" id="btn-importar-excel">Importar Excel</button>
-          <input type="file" id="input-excel" accept=".xlsx,.csv" hidden />
-          <button type="button" class="secondary" id="btn-nube-actualizar">Actualizar</button>
-          <button type="button" class="secondary" id="btn-nube-salir">Desconectar</button>
-        </div>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Nombres</th><th>Apellidos</th><th>Documento</th><th>Teléfono</th><th>Nota</th><th>Acciones</th></tr>
-            </thead>
-            <tbody id="tbody-clientes"></tbody>
-          </table>
-        </div>
-        <p class="muted" id="clientes-total" style="margin-top:8px;"></p>
       </div>
     </div>
   </section>
@@ -266,6 +236,43 @@
           </thead>
           <tbody id="tbody-conteos"></tbody>
         </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. CLIENTES -->
+  <section id="view-clientes" class="view">
+    <div class="card">
+      <h2>Clientes guardados en la nube</h2>
+      <p class="muted" id="nube-estado" role="status">Escribe la clave del director para conectar.</p>
+      <form id="form-nube" class="row" style="margin-top:10px;">
+        <div class="field" style="flex:0 1 260px;">
+          <label for="nube-clave">Clave del director</label>
+          <input id="nube-clave" type="password" autocomplete="off" required />
+        </div>
+        <button type="submit" class="blue">Conectar</button>
+      </form>
+      <div id="nube-panel" hidden>
+        <div class="row" style="margin:10px 0;">
+          <div class="field" style="flex:0 1 260px;">
+            <label for="cliente-buscar">Buscar cliente</label>
+            <input id="cliente-buscar" type="search" placeholder="Nombre, apellido, documento o teléfono" />
+          </div>
+          <button type="button" id="btn-cliente-nuevo">+ Nuevo cliente</button>
+          <button type="button" class="blue" id="btn-importar-excel">Importar Excel</button>
+          <input type="file" id="input-excel" accept=".xlsx,.csv" hidden />
+          <button type="button" class="secondary" id="btn-nube-actualizar">Actualizar</button>
+          <button type="button" class="secondary" id="btn-nube-salir">Desconectar</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Nombres</th><th>Apellidos</th><th>Documento</th><th>Teléfono</th><th>Nota</th><th>Acciones</th></tr>
+            </thead>
+            <tbody id="tbody-clientes"></tbody>
+          </table>
+        </div>
+        <p class="muted" id="clientes-total" style="margin-top:8px;"></p>
       </div>
     </div>
   </section>

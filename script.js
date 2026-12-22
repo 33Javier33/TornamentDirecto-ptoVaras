@@ -1062,9 +1062,7 @@ function inscribirCliente(c) {
 function dibujarSugerencias() {
   const texto = document.getElementById('p-name').value.trim();
   const caja = document.getElementById('sugerencias');
-  document.getElementById('ayuda-buscar').textContent = nubeConectada
-    ? ''
-    : 'Para buscar entre tus clientes, conecta la nube más abajo. Sin conexión puedes inscribir solo con el nombre.';
+  document.getElementById('ayuda-buscar').hidden = nubeConectada;
   caja.hidden = !nubeConectada || !texto;
   if (caja.hidden) { caja.innerHTML = ''; return; }
   const encontrados = buscarClientes(texto);
@@ -1200,6 +1198,11 @@ document.getElementById('form-nube').addEventListener('submit', e => {
   claveDirector = campo.value;
   campo.value = '';
   cargarClientes();
+});
+
+document.getElementById('btn-ir-clientes').addEventListener('click', () => {
+  abrirPestana('clientes');
+  document.getElementById('nube-clave').focus();
 });
 
 document.getElementById('btn-nube-actualizar').addEventListener('click', cargarClientes);
