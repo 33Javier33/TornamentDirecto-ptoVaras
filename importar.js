@@ -23,10 +23,16 @@ function formatearRut(texto) {
   return `${limpio.slice(0, -1).replace(/\B(?=(\d{3})+$)/g, '.')}-${limpio.slice(-1)}`;
 }
 
-// Aplica el formato en un campo sin mover el cursor de donde se está editando
-function formatearCampoRut(campo) {
+// Pone puntos de miles a medida que se escribe: 1.250.000
+function formatearMiles(texto) {
+  const limpio = String(texto ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9);
+  return limpio.replace(/\B(?=(\d{3})+$)/g, '.');
+}
+
+// Aplica un formato en un campo sin mover el cursor de donde se está editando
+function formatearCampo(campo, formatear) {
   const antes = campo.value.slice(0, campo.selectionStart).replace(/[^0-9kK]/g, '').length;
-  const nuevo = formatearRut(campo.value);
+  const nuevo = formatear(campo.value);
   if (nuevo === campo.value) return;
   campo.value = nuevo;
   let posicion = 0;

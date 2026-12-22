@@ -374,7 +374,7 @@ document.getElementById('form-player').addEventListener('submit', e => {
 
 document.getElementById('p-name').addEventListener('input', e => {
   // Si se está escribiendo un RUT, se completa con puntos y guion
-  if (/^\d[\d.-]*k?$/i.test(e.target.value)) formatearCampoRut(e.target);
+  if (/^\d[\d.-]*k?$/i.test(e.target.value)) formatearCampo(e.target, formatearRut);
   dibujarSugerencias();
 });
 
@@ -611,13 +611,14 @@ function dibujarConteo() {
         <td>${mesaDeJugador(j.id)}</td>
         <td><strong>${escapar(j.nombre)}</strong></td>
         <td>${formatoNumero(j.fichas)}</td>
-        <td><input type="number" min="0" step="1" data-conteo="${escapar(j.id)}" value="${estado.conteo[j.id] ?? ''}" aria-label="Fichas contadas de ${escapar(j.nombre)}" /></td>
+        <td><input type="text" inputmode="numeric" autocomplete="off" data-conteo="${escapar(j.id)}" value="${formatearMiles(estado.conteo[j.id])}" aria-label="Fichas contadas de ${escapar(j.nombre)}" /></td>
       </tr>
     `).join('') || '<tr><td colspan="4" class="muted">Sin jugadores activos.</td></tr>';
     tbody.querySelectorAll('[data-conteo]').forEach(inp => {
       inp.addEventListener('input', () => {
+        formatearCampo(inp, formatearMiles);
         if (inp.value === '') delete estado.conteo[inp.dataset.conteo];
-        else estado.conteo[inp.dataset.conteo] = Math.max(0, Number(inp.value) || 0);
+        else estado.conteo[inp.dataset.conteo] = Number(inp.value.replace(/\./g, ''));
         guardar();
         dibujarResumenConteo();
       });
@@ -1117,7 +1118,7 @@ function pedirCliente(titulo, c = {}) {
   const documento = document.getElementById('dato-documento');
   const ajustar = () => {
     documento.placeholder = tipo.value === 'rut' ? 'Ej: 11.333.555-k' : '';
-    if (tipo.value === 'rut') formatearCampoRut(documento);
+    if (tipo.value === 'rut') formatearCampo(documento, formatearRut);
   };
   tipo.addEventListener('change', ajustar);
   documento.addEventListener('input', ajustar);
