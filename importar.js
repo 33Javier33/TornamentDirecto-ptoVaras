@@ -16,6 +16,26 @@ function normalizarRut(texto) {
   return dv === limpio.slice(-1) ? `${cuerpo}-${dv}` : null;
 }
 
+// Pone puntos y guion a medida que se escribe: 11.333.555-k
+function formatearRut(texto) {
+  const limpio = String(texto ?? '').toLowerCase().replace(/[^0-9k]/g, '').replace(/k(?!$)/g, '').replace(/^0+/, '').slice(0, 9);
+  if (limpio.length < 2) return limpio;
+  return `${limpio.slice(0, -1).replace(/\B(?=(\d{3})+$)/g, '.')}-${limpio.slice(-1)}`;
+}
+
+// Aplica el formato en un campo sin mover el cursor de donde se está editando
+function formatearCampoRut(campo) {
+  const antes = campo.value.slice(0, campo.selectionStart).replace(/[^0-9kK]/g, '').length;
+  const nuevo = formatearRut(campo.value);
+  if (nuevo === campo.value) return;
+  campo.value = nuevo;
+  let posicion = 0;
+  for (let vistos = 0; posicion < nuevo.length && vistos < antes; posicion += 1) {
+    if (/[0-9k]/.test(nuevo[posicion])) vistos += 1;
+  }
+  campo.setSelectionRange(posicion, posicion);
+}
+
 function normalizarDocumento(tipo, texto) {
   if (tipo === 'rut') return normalizarRut(texto);
   const limpio = String(texto ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '');

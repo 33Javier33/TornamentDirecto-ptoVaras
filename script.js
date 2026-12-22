@@ -372,7 +372,11 @@ document.getElementById('form-player').addEventListener('submit', e => {
   else opciones[0]?.focus();
 });
 
-document.getElementById('p-name').addEventListener('input', dibujarSugerencias);
+document.getElementById('p-name').addEventListener('input', e => {
+  // Si se está escribiendo un RUT, se completa con puntos y guion
+  if (/^\d[\d.-]*k?$/i.test(e.target.value)) formatearCampoRut(e.target);
+  dibujarSugerencias();
+});
 
 document.getElementById('sugerencias').addEventListener('click', e => {
   const boton = e.target.closest('button');
@@ -1027,13 +1031,12 @@ const TIPOS_DOCUMENTO = { rut: 'RUT chileno', pasaporte: 'Pasaporte', extranjero
 function mostrarDocumento(c) {
   if (!c.documento) return 'Sin documento';
   if (c.tipo_documento !== 'rut') return `${c.tipo_documento === 'pasaporte' ? 'Pasaporte' : 'ID extranjera'} ${c.documento}`;
-  const [cuerpo, dv] = c.documento.split('-');
-  return `${cuerpo.replace(/\B(?=(\d{3})+$)/g, '.')}-${dv}`;
+  return formatearRut(c.documento);
 }
 
 // Todas las palabras escritas deben estar en el cliente, en cualquier orden y sin importar tildes
 function buscarClientes(texto) {
-  const palabras = sinTildes(texto).split(/\s+/).map(p => (/^[\d.]+(-[\dk]?)?$/.test(p) ? p.replace(/\./g, '') : p)).filter(Boolean);
+  const palabras = sinTildes(texto).split(/\s+/).map(p => (/^[\d.]+(-[\dk]?)?$/.test(p) ? p.replace(/[.-]/g, '') : p)).filter(Boolean);
   return clientes.filter(c => {
     const datos = sinTildes(`${c.nombres} ${c.apellidos} ${c.documento} ${c.documento.replace('-', '')} ${c.telefono}`);
     return palabras.every(p => datos.includes(p));
@@ -1078,7 +1081,7 @@ function dibujarSugerencias() {
 }
 
 function pedirCliente(titulo, c = {}) {
-  return pedirDatos(titulo, [
+  const respuesta = pedirDatos(titulo, [
     { id: 'nombres', etiqueta: 'Nombres', valor: c.nombres, obligatorio: true },
     { id: 'apellidos', etiqueta: 'Apellidos', valor: c.apellidos, obligatorio: true },
     { id: 'tipo', etiqueta: 'Tipo de documento', valor: c.tipo_documento || 'rut', opciones: TIPOS_DOCUMENTO },
@@ -1092,6 +1095,16 @@ function pedirCliente(titulo, c = {}) {
     const otro = clientes.find(x => x.id !== c.id && x.tipo_documento === d.tipo && x.documento === documento);
     return otro ? `Ese documento ya está registrado: ${otro.nombres} ${otro.apellidos}.` : '';
   });
+  const tipo = document.getElementById('dato-tipo');
+  const documento = document.getElementById('dato-documento');
+  const ajustar = () => {
+    documento.placeholder = tipo.value === 'rut' ? 'Ej: 11.333.555-k' : '';
+    if (tipo.value === 'rut') formatearCampoRut(documento);
+  };
+  tipo.addEventListener('change', ajustar);
+  documento.addEventListener('input', ajustar);
+  ajustar();
+  return respuesta;
 }
 
 function guardarCliente(d, id = null) {
