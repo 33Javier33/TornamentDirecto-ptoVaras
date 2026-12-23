@@ -36,6 +36,7 @@ function estadoInicial() {
     mesas: [],
     niveles: clonar(NIVELES_INICIALES),
     denominaciones: clonar(DENOMINACIONES_INICIALES),
+    config: { fichasIniciales: 10000, recaudado: 0, recaudadoEnTV: false },
     conteo: {},
     conteos: [],
     nivelActual: 0,
@@ -62,6 +63,7 @@ function actualizarIndicadorGuardado(texto, esError = false) {
 // Completa lo que falte en torneos guardados con versiones anteriores
 function normalizar(datos) {
   const e = { ...estadoInicial(), ...datos };
+  e.config = { ...estadoInicial().config, ...datos.config };
   e.jugadores.forEach(j => {
     if (j.entregadas === undefined) j.entregadas = 10000 * (1 + Number(j.recompras || 0));
   });
@@ -145,6 +147,19 @@ function formatoNumero(n) {
   return Number(n || 0).toLocaleString('es-CL');
 }
 
+// Campos de valores (data-miles): se escriben con puntos de miles, 1.250.000
+function valorMiles(n) {
+  return formatoNumero(Math.round(Number(n) || 0));
+}
+
+function leerMiles(campo) {
+  return Number(campo.value.replace(/\D/g, ''));
+}
+
+document.addEventListener('input', e => {
+  if (e.target.matches('[data-miles]')) formatearCampo(e.target, formatearMiles);
+}, true);
+
 function sonarAviso() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -188,15 +203,15 @@ function pedirDatos(titulo, campos, validar) {
   const error = document.getElementById('datos-error');
   error.textContent = '';
   const leer = () => Object.fromEntries(campos.map(c => {
-    const v = document.getElementById(`dato-${c.id}`).value.trim();
-    return [c.id, c.tipo === 'number' ? Math.max(0, Number(v) || 0) : v];
+    const campo = document.getElementById(`dato-${c.id}`);
+    return [c.id, c.tipo === 'number' ? leerMiles(campo) : campo.value.trim()];
   }));
   contenedor.innerHTML = campos.map(c => `
     <div class="field">
       <label for="dato-${c.id}">${escapar(c.etiqueta)}</label>
       ${c.opciones ? `<select id="dato-${c.id}">${Object.entries(c.opciones).map(([v, t]) =>
         `<option value="${v}" ${v === c.valor ? 'selected' : ''}>${escapar(t)}</option>`).join('')}</select>` : `
-      <input id="dato-${c.id}" type="${c.tipo || 'text'}" value="${escapar(c.valor ?? '')}" ${c.tipo === 'number' ? 'min="0" step="1"' : 'maxlength="200"'} ${c.obligatorio ? 'required' : ''} />`}
+      <input id="dato-${c.id}" ${c.tipo === 'number' ? `type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(c.valor)}"` : `type="${c.tipo || 'text'}" value="${escapar(c.valor ?? '')}" maxlength="200"`} ${c.obligatorio ? 'required' : ''} />`}
     </div>
   `).join('');
   dialogo.querySelector('form').onsubmit = e => {
@@ -392,9 +407,76 @@ document.querySelectorAll('[data-min]').forEach(btn => {
   });
 });
 
+// Inicio del torneo: fichas iniciales y monto recaudado
+function torneoEmpezado() {
+  return enMarcha || estado.nivelActual > 0 || relojAvanzado() || estado.conteos.length > 0
+    || estado.jugadores.some(j => !j.activo || j.recompras > 0);
+}
+
+function ponerConfiguracion() {
+  const { fichasIniciales, recaudado, recaudadoEnTV } = estado.config;
+  document.getElementById('cfg-fichas').value = valorMiles(fichasIniciales);
+  document.getElementById('cfg-recaudado').value = recaudado ? valorMiles(recaudado) : '';
+  document.getElementById('cfg-recaudado-tv').checked = recaudadoEnTV;
+  document.getElementById('p-stack').value = valorMiles(fichasIniciales);
+  document.getElementById('cfg-ayuda').textContent = 'Las fichas iniciales se usan en cada inscripción y en cada recompra.';
+}
+
+document.getElementById('cfg-fichas').addEventListener('change', e => {
+  const antes = estado.config.fichasIniciales;
+  const nuevas = leerMiles(e.target);
+  if (!nuevas || nuevas === antes) { e.target.value = valorMiles(antes); return; }
+  estado.config.fichasIniciales = nuevas;
+  // Antes de empezar también se cambian los ya inscritos; con el torneo en juego, no se toca a nadie
+  const porCambiar = torneoEmpezado() ? [] : estado.jugadores.filter(j => j.fichas === antes && j.entregadas === antes);
+  porCambiar.forEach(j => { j.fichas = nuevas; j.entregadas = nuevas; });
+  ponerConfiguracion();
+  document.getElementById('cfg-ayuda').textContent = porCambiar.length
+    ? `Listo: ${porCambiar.length} jugador(es) inscrito(s) quedaron con ${formatoNumero(nuevas)} fichas.`
+    : `Listo: las próximas inscripciones y recompras serán de ${formatoNumero(nuevas)} fichas.${torneoEmpezado() ? ' Los que ya están jugando conservan las suyas.' : ''}`;
+  guardar();
+  dibujar();
+});
+
+document.getElementById('cfg-recaudado').addEventListener('input', e => {
+  estado.config.recaudado = leerMiles(e.target);
+  guardar();
+});
+
+document.getElementById('cfg-recaudado-tv').addEventListener('change', e => {
+  estado.config.recaudadoEnTV = e.target.checked;
+  guardar();
+});
+
+document.getElementById('btn-iniciar-torneo').addEventListener('click', async () => {
+  const total = estado.jugadores.length;
+  if (!total) { await avisar('No hay jugadores inscritos', 'Inscribe a los jugadores en “3. Base de Jugadores” y después inicia el torneo.'); return; }
+  const { fichasIniciales, recaudado } = estado.config;
+  const resumen = `Jugadores: ${total}\nFichas iniciales: ${formatoNumero(fichasIniciales)} cada uno (${formatoNumero(fichasIniciales * total)} en total)\nRecaudado en inscripciones: ${recaudado ? `$${formatoNumero(recaudado)}` : 'sin anotar'}`;
+  const aceptado = torneoEmpezado()
+    ? await confirmar('El torneo ya empezó. ¿Comenzar de nuevo?', `${resumen}\n\nTodos los inscritos vuelven a jugar con las fichas iniciales. Se borran las recompras, los eliminados y los conteos, y el reloj parte desde el nivel 1. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe INICIAR para confirmar.`, 'Comenzar de nuevo', 'INICIAR')
+    : await confirmar('¿Iniciar el torneo?', `${resumen}\n\nTodos los inscritos quedan con las fichas iniciales y el reloj empieza a correr en el nivel 1.`, 'Iniciar torneo');
+  if (!aceptado) return;
+  estado.jugadores.forEach(j => {
+    Object.assign(j, { fichas: fichasIniciales, entregadas: fichasIniciales, recompras: 0, activo: true });
+    delete j.fichasAntes;
+  });
+  estado.niveles.forEach(n => { delete n.conteoOmitido; });
+  estado.conteo = {};
+  estado.conteos = [];
+  claveConteo = '';
+  asignarActivosAMesas();
+  estado.nivelActual = 0;
+  fijarSegundos((estado.niveles[0].minutos || 15) * 60);
+  enMarcha = true;
+  if (!idTemporizador) idTemporizador = setInterval(latido, 1000);
+  guardar();
+  dibujar();
+});
+
 // Jugadores
 function inscribirJugador(nombre, clienteId = null) {
-  const fichas = Math.max(0, Number(document.getElementById('p-stack').value) || 0);
+  const fichas = leerMiles(document.getElementById('p-stack'));
   const jugador = { id: nuevoId(), nombre, fichas, entregadas: fichas, recompras: 0, activo: true };
   if (clienteId) jugador.clienteId = clienteId;
   estado.jugadores.push(jugador);
@@ -438,8 +520,8 @@ document.getElementById('btn-demo-20').addEventListener('click', async () => {
     estado.jugadores.push({
       id: nuevoId(),
       nombre: `Jugador ${String(i).padStart(2, '0')}`,
-      fichas: 10000,
-      entregadas: 10000,
+      fichas: estado.config.fichasIniciales,
+      entregadas: estado.config.fichasIniciales,
       recompras: 0,
       activo: true
     });
@@ -476,6 +558,7 @@ document.getElementById('input-importar').addEventListener('change', e => {
       idTemporizador = null;
       estado = normalizar(datos);
       claveConteo = '';
+      ponerConfiguracion();
       guardar();
       dibujar();
     } catch {
@@ -487,7 +570,7 @@ document.getElementById('input-importar').addEventListener('change', e => {
 });
 
 document.getElementById('btn-wipe').addEventListener('click', async () => {
-  if (!await confirmar('¿Borrar todo el torneo?', `Se borrarán ${estado.jugadores.length} jugadores, las mesas, los niveles, las fichas y los conteos. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe BORRAR para confirmar.`, 'Borrar todo', 'BORRAR')) return;
+  if (!await confirmar('¿Borrar todo el torneo?', `Se borrarán ${estado.jugadores.length} jugadores, las mesas, los niveles, las fichas, los conteos y el monto recaudado. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe BORRAR para confirmar.`, 'Borrar todo', 'BORRAR')) return;
   enMarcha = false;
   clearInterval(idTemporizador);
   idTemporizador = null;
@@ -497,6 +580,7 @@ document.getElementById('btn-wipe').addEventListener('click', async () => {
     localStorage.removeItem(CLAVE_GUARDADO);
     sessionStorage.removeItem(CLAVE_RESPALDO);
   } catch {}
+  ponerConfiguracion();
   guardar();
   dibujar();
 });
@@ -750,7 +834,7 @@ function dibujarDenominaciones() {
       <div class="ficha-poker" style="--ficha:${escapar(d.color)};--detalle:${detalleFicha(d.color)}"></div>
       <div class="field">
         <label for="ficha-valor-${i}">Valor</label>
-        <input id="ficha-valor-${i}" type="number" min="0" step="1" value="${Number(d.valor) || 0}" />
+        <input id="ficha-valor-${i}" type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(d.valor)}" />
       </div>
       <div class="field">
         <label for="ficha-color-${i}">Color</label>
@@ -773,8 +857,8 @@ function dibujarDenominaciones() {
     const valorEl = document.getElementById(`ficha-valor-${i}`);
     const colorEl = document.getElementById(`ficha-color-${i}`);
     valorEl.addEventListener('change', () => {
-      d.valor = Math.max(0, Number(valorEl.value) || 0);
-      valorEl.value = d.valor;
+      d.valor = leerMiles(valorEl);
+      valorEl.value = valorMiles(d.valor);
       marcarVisibilidadFicha(tarjeta, d);
       guardar();
     });
@@ -898,8 +982,8 @@ function dibujar() {
     tr.innerHTML = `
       <td>${idx + 1}</td>
       <td><strong>${escapar(j.nombre)}</strong></td>
-      <td><input type="number" step="100" value="${j.fichas}" data-fichas="${j.id}" /></td>
-      <td><input type="number" min="0" step="100" value="${j.entregadas}" data-entregadas="${j.id}" /></td>
+      <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(j.fichas)}" data-fichas="${j.id}" /></td>
+      <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(j.entregadas)}" data-entregadas="${j.id}" /></td>
       <td>${j.recompras}</td>
       <td><span class="badge ${j.activo ? 'b-green' : 'b-red'}">${j.activo ? 'Activo' : 'Eliminado'}</span></td>
       <td style="display:flex; gap:5px; flex-wrap:wrap;">
@@ -915,14 +999,14 @@ function dibujar() {
   tbodyPlayers.querySelectorAll('[data-fichas]').forEach(inp => {
     inp.addEventListener('change', () => {
       const j = estado.jugadores.find(x => x.id === inp.dataset.fichas);
-      if (j) { j.fichas = Math.max(0, Number(inp.value) || 0); guardar(); dibujar(); }
+      if (j) { j.fichas = leerMiles(inp); guardar(); dibujar(); }
     });
   });
 
   tbodyPlayers.querySelectorAll('[data-entregadas]').forEach(inp => {
     inp.addEventListener('change', () => {
       const j = estado.jugadores.find(x => x.id === inp.dataset.entregadas);
-      if (j) { j.entregadas = Math.max(0, Number(inp.value) || 0); guardar(); dibujar(); }
+      if (j) { j.entregadas = leerMiles(inp); guardar(); dibujar(); }
     });
   });
 
@@ -933,7 +1017,7 @@ function dibujar() {
   tbodyPlayers.querySelectorAll('[data-recompra]').forEach(btn => {
     btn.addEventListener('click', () => {
       const j = estado.jugadores.find(x => x.id === btn.dataset.recompra);
-      if (j) { j.fichas += 10000; j.entregadas += 10000; j.recompras += 1; j.activo = true; asignarActivosAMesas(); guardar(); dibujar(); }
+      if (j) { j.fichas += estado.config.fichasIniciales; j.entregadas += estado.config.fichasIniciales; j.recompras += 1; j.activo = true; asignarActivosAMesas(); guardar(); dibujar(); }
     });
   });
 
@@ -972,9 +1056,9 @@ function dibujar() {
     ` : `
       <td><strong>Nivel ${estado.niveles.slice(0, i + 1).filter(n => !n.descanso).length}</strong> ${actual}</td>
       <td><input type="number" min="1" value="${lvl.minutos}" data-l="${i}" data-f="minutos" /></td>
-      <td><input type="number" min="0" step="50" value="${lvl.ciegaMenor}" data-l="${i}" data-f="ciegaMenor" /></td>
-      <td><input type="number" min="0" step="50" value="${lvl.ciegaMayor}" data-l="${i}" data-f="ciegaMayor" /></td>
-      <td><input type="number" min="0" step="50" value="${lvl.ante}" data-l="${i}" data-f="ante" /></td>
+      <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(lvl.ciegaMenor)}" data-l="${i}" data-f="ciegaMenor" /></td>
+      <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(lvl.ciegaMayor)}" data-l="${i}" data-f="ciegaMayor" /></td>
+      <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(lvl.ante)}" data-l="${i}" data-f="ante" /></td>
       <td style="display:flex; gap:5px; flex-wrap:wrap;">
         <button class="secondary small" data-ir-nivel="${i}">Ir a nivel</button>
         ${estado.niveles[i + 1]?.descanso ? '' : `<button class="warn small" data-agregar-break="${i}">+ Break</button>`}
@@ -992,7 +1076,8 @@ function dibujar() {
         inp.value = estado.niveles[i].minutos;
         return;
       }
-      estado.niveles[i][f] = Math.max(0, Number(inp.value) || 0);
+      estado.niveles[i][f] = f === 'minutos' ? Math.max(0, Number(inp.value) || 0) : leerMiles(inp);
+      if (f !== 'minutos') inp.value = valorMiles(estado.niveles[i][f]);
       if (i === estado.nivelActual && f === 'minutos') {
         fijarSegundos(estado.niveles[i].minutos * 60);
       }
@@ -1435,6 +1520,9 @@ function dibujarTV() {
   poner('tv-fichas', formatoNumero(total));
   poner('tv-promedio', formatoNumero(activos.length ? Math.round(total / activos.length) : 0));
 
+  document.getElementById('tv-caja-recaudado').hidden = !e.config.recaudadoEnTV || !e.config.recaudado;
+  poner('tv-recaudado', `$${formatoNumero(e.config.recaudado)}`);
+
   dibujarPosicionesTV(e, activos);
 
   const valores = e.denominaciones.filter(fichaVisible);
@@ -1492,6 +1580,7 @@ if (MODO_TV) {
     idTemporizador = setInterval(latido, 1000);
     latido();
   }
+  ponerConfiguracion();
   guardar();
   dibujar();
   if (seguiaCorriendo) avisarReanudacion(alCerrar);
