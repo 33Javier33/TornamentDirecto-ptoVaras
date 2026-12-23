@@ -300,6 +300,18 @@
   </div>
 </dialog>
 
+<!-- Si un bloqueador impide abrir la ventana de TV, se ofrece un enlace normal -->
+<dialog id="dialogo-tv">
+  <h2>Un bloqueador impidió abrir la ventana</h2>
+  <p>Suele ser una extensión como AdBlock, aunque Chrome tenga permitidas las ventanas emergentes.
+
+Ábrela en una pestaña nueva con este botón. Después arrastra esa pestaña hacia la TV y aprieta “Pantalla completa”.</p>
+  <div class="row" style="justify-content:flex-end;">
+    <button type="button" class="secondary" id="btn-cerrar-tv">Cancelar</button>
+    <a class="boton" id="enlace-tv" href="#tv" target="_blank" rel="noopener">Abrir pantalla de TV</a>
+  </div>
+</dialog>
+
 <!-- VENTANA PARA EDITAR JUGADORES Y CLIENTES -->
 <dialog id="dialogo-datos">
   <form method="dialog">

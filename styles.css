@@ -253,7 +253,7 @@ td input[type="number"] { width: 95px; padding: 5px 7px; }
 [hidden] { display: none !important; }
 
 /* Advertencias */
-#dialogo, #dialogo-datos, #dialogo-otra {
+#dialogo, #dialogo-datos, #dialogo-otra, #dialogo-tv {
   margin: auto;
   width: min(440px, 92vw);
   background: var(--panel);
@@ -262,9 +262,9 @@ td input[type="number"] { width: 95px; padding: 5px 7px; }
   border-radius: var(--radius);
   padding: 20px;
 }
-#dialogo::backdrop, #dialogo-datos::backdrop, #dialogo-otra::backdrop { background: rgba(0, 0, 0, 0.7); }
-#dialogo h2, #dialogo-otra h2 { font-size: 1.1rem; color: var(--warn); margin-bottom: 8px; }
-#dialogo p, #dialogo-otra p { white-space: pre-line; margin-bottom: 16px; }
+#dialogo::backdrop, #dialogo-datos::backdrop, #dialogo-otra::backdrop, #dialogo-tv::backdrop { background: rgba(0, 0, 0, 0.7); }
+#dialogo h2, #dialogo-otra h2, #dialogo-tv h2 { font-size: 1.1rem; color: var(--warn); margin-bottom: 8px; }
+#dialogo p, #dialogo-otra p, #dialogo-tv p { white-space: pre-line; margin-bottom: 16px; }
 #dialogo input { width: 100%; margin-bottom: 16px; }
 #dialogo-datos { border-color: var(--border); }
 #dialogo-datos h2 { font-size: 1.1rem; margin-bottom: 12px; }
@@ -293,6 +293,15 @@ td input[type="number"] { width: 95px; padding: 5px 7px; }
 .sugerencias button:hover:not(:disabled), .sugerencias button:focus { background: #1f4d38; outline: none; }
 .sugerencias button:disabled { opacity: 0.55; cursor: default; }
 .sugerencias button.registrar { color: var(--accent); }
+a.boton {
+  background: var(--accent);
+  color: #05180d;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
 .aviso-break {
   display: flex;
   flex-wrap: wrap;

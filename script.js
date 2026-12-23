@@ -1300,10 +1300,22 @@ function iniciarNube() {
 
 // Pantalla de TV: solo lee lo guardado por el director, nunca escribe
 document.getElementById('btn-tv').addEventListener('click', () => {
-  const tv = window.open(location.href.split('#')[0] + '#tv', 'tv_torneo_holdem', 'popup,width=1280,height=720');
-  if (!tv) { avisar('No se pudo abrir la pantalla de TV', 'El navegador bloqueó la ventana. Permite las ventanas emergentes para proyectar en la TV.'); return; }
+  const ofrecerEnlace = () => {
+    const dialogo = document.getElementById('dialogo-tv');
+    if (!dialogo.open) dialogo.showModal();
+  };
+  let tv = null;
+  try {
+    tv = window.open(`${location.href.split('#')[0]}#tv`, 'tv_torneo_holdem', 'popup,width=1280,height=720');
+  } catch {}
+  if (!tv) { ofrecerEnlace(); return; }
   tv.focus();
+  // Algunos bloqueadores dejan abrir la ventana y la cierran enseguida
+  setTimeout(() => { if (tv.closed) ofrecerEnlace(); }, 800);
 });
+
+document.getElementById('enlace-tv').addEventListener('click', () => document.getElementById('dialogo-tv').close());
+document.getElementById('btn-cerrar-tv').addEventListener('click', () => document.getElementById('dialogo-tv').close());
 
 const TV_POR_PAGINA = 5;
 const TV_SEGUNDOS_PAGINA = 8;
