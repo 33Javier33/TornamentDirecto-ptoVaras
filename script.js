@@ -717,6 +717,27 @@ document.getElementById('btn-vaciar-conteo').addEventListener('click', async () 
   dibujar();
 });
 
+const MAX_FICHAS = 12;
+const COLORES_FICHAS = ['#2563eb', '#f8fafc', '#ec4899', '#f97316', '#06b6d4', '#92400e', '#84cc16', '#94a3b8',
+  ...DENOMINACIONES_INICIALES.map(d => d.color)];
+
+// Las fichas claras llevan los detalles oscuros para que se distingan
+function detalleFicha(color) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 205 ? '#334155' : '#f8fafc';
+}
+
+function fichaVisible(d) {
+  return !d.oculta && d.valor > 0;
+}
+
+function marcarVisibilidadFicha(tarjeta, d) {
+  tarjeta.classList.toggle('no-visible', !fichaVisible(d));
+  const texto = tarjeta.querySelector('.badge');
+  texto.textContent = d.oculta ? 'Oculta en la TV' : d.valor > 0 ? 'Visible en la TV' : 'Falta el valor';
+  texto.className = `badge ${d.oculta ? 'b-red' : d.valor > 0 ? 'b-green' : 'b-warn'}`;
+}
+
 function dibujarDenominaciones() {
   const contenedor = document.getElementById('fichas-container');
   contenedor.innerHTML = estado.denominaciones.map((d, i) => `
@@ -726,7 +747,7 @@ function dibujarDenominaciones() {
         <strong>Posición ${i + 1}</strong>
         <button type="button" class="secondary small" data-mover="1" data-ficha="${i}" aria-label="Mover ficha ${i + 1} hacia la derecha" ${i === estado.denominaciones.length - 1 ? 'disabled' : ''}>▶</button>
       </div>
-      <div class="ficha-poker" style="--ficha:${escapar(d.color)}"></div>
+      <div class="ficha-poker" style="--ficha:${escapar(d.color)};--detalle:${detalleFicha(d.color)}"></div>
       <div class="field">
         <label for="ficha-valor-${i}">Valor</label>
         <input id="ficha-valor-${i}" type="number" min="0" step="1" value="${Number(d.valor) || 0}" />
@@ -735,24 +756,61 @@ function dibujarDenominaciones() {
         <label for="ficha-color-${i}">Color</label>
         <input id="ficha-color-${i}" type="color" value="${escapar(d.color)}" />
       </div>
+      <span class="badge"></span>
+      <div class="ficha-acciones">
+        <button type="button" class="secondary small" data-ocultar="${i}">${d.oculta ? 'Mostrar' : 'Ocultar'}</button>
+        <button type="button" class="danger small" data-quitar-ficha="${i}">Eliminar</button>
+      </div>
     </div>
   `).join('');
 
+  document.getElementById('btn-agregar-ficha').disabled = estado.denominaciones.length >= MAX_FICHAS;
+  document.getElementById('fichas-total').textContent = `${estado.denominaciones.length} de ${MAX_FICHAS} fichas`;
+
   estado.denominaciones.forEach((d, i) => {
+    const tarjeta = contenedor.children[i];
+    marcarVisibilidadFicha(tarjeta, d);
     const valorEl = document.getElementById(`ficha-valor-${i}`);
     const colorEl = document.getElementById(`ficha-color-${i}`);
     valorEl.addEventListener('change', () => {
       d.valor = Math.max(0, Number(valorEl.value) || 0);
       valorEl.value = d.valor;
+      marcarVisibilidadFicha(tarjeta, d);
       guardar();
     });
     colorEl.addEventListener('input', () => {
       d.color = colorEl.value;
       contenedor.querySelectorAll('.ficha-poker')[i].style.setProperty('--ficha', d.color);
+      contenedor.querySelectorAll('.ficha-poker')[i].style.setProperty('--detalle', detalleFicha(d.color));
       guardar();
     });
   });
 }
+
+document.getElementById('btn-agregar-ficha').addEventListener('click', () => {
+  const lista = estado.denominaciones;
+  if (lista.length >= MAX_FICHAS) return;
+  const usados = lista.map(d => d.color);
+  lista.push({ color: COLORES_FICHAS.find(c => !usados.includes(c)) || '#64748b', valor: 0 });
+  guardar();
+  dibujarDenominaciones();
+  document.getElementById(`ficha-valor-${lista.length - 1}`).select();
+});
+
+document.getElementById('fichas-container').addEventListener('click', async e => {
+  const { ocultar, quitarFicha } = e.target.dataset;
+  const ficha = estado.denominaciones[ocultar ?? quitarFicha];
+  if (!ficha) return;
+  if (ocultar) {
+    ficha.oculta = !ficha.oculta;
+  } else {
+    if (!await confirmar(`¿Eliminar la ficha de ${formatoNumero(ficha.valor)}?`, 'Se quitará de la lista y de la TV. Si solo quieres dejar de mostrarla, usa “Ocultar”: así conservas su valor y su color.', 'Eliminar ficha')) return;
+    estado.denominaciones = estado.denominaciones.filter(d => d !== ficha);
+  }
+  guardar();
+  dibujarDenominaciones();
+  if (ocultar) document.querySelector(`[data-ocultar="${ocultar}"]`).focus();
+});
 
 document.getElementById('fichas-container').addEventListener('click', e => {
   const boton = e.target.closest('[data-mover]');
@@ -1379,10 +1437,18 @@ function dibujarTV() {
 
   dibujarPosicionesTV(e, activos);
 
-  const valores = e.denominaciones.filter(d => d.valor > 0);
+  const valores = e.denominaciones.filter(fichaVisible);
   document.getElementById('tv-panel-valores').hidden = !valores.length;
-  document.getElementById('tv-valores').innerHTML = valores
-    .map(d => `<div class="tv-ficha"><div class="ficha-poker" style="--ficha:${escapar(d.color)}"></div><strong>${formatoNumero(d.valor)}</strong></div>`)
+  // El tamaño depende de cuántas fichas hay y del número más largo, para que siempre quepan
+  const columnas = valores.length > 6 ? 4 : 3;
+  const tresFilas = valores.length > 8;
+  const largo = Math.max(1, ...valores.map(d => formatoNumero(d.valor).length));
+  const cajaValores = document.getElementById('tv-valores');
+  cajaValores.style.setProperty('--columnas', columnas);
+  cajaValores.style.setProperty('--ficha-tv', tresFilas ? 'min(2.9vw, 5vh)' : 'min(4.6vw, 8.2vh)');
+  cajaValores.style.setProperty('--letra', `min(${tresFilas ? '1.4vw, 2.4vh' : '1.9vw, 3.4vh'}, ${(23.5 / columnas / largo / 0.66).toFixed(2)}vw)`);
+  cajaValores.innerHTML = valores
+    .map(d => `<div class="tv-ficha"><div class="ficha-poker" style="--ficha:${escapar(d.color)};--detalle:${detalleFicha(d.color)}"></div><strong>${formatoNumero(d.valor)}</strong></div>`)
     .join('');
 }
 
