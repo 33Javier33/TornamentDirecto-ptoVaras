@@ -36,7 +36,9 @@ function estadoInicial() {
     mesas: [],
     niveles: clonar(NIVELES_INICIALES),
     denominaciones: clonar(DENOMINACIONES_INICIALES),
-    config: { fichasIniciales: 10000, recaudado: 0, recaudadoEnTV: false },
+    config: { fichasIniciales: 10000, fichasAddon: 0, recaudado: 0, recaudadoEnTV: true },
+    tv: { nombre: '', lugar: '', valorInscripcion: 0, valorReingreso: 0, valorAddon: 0, logo: '', fondo: 'naipes', oscurecer: 30, ocultos: [] },
+    jugado: 0,
     conteo: {},
     conteos: [],
     nivelActual: 0,
@@ -64,8 +66,11 @@ function actualizarIndicadorGuardado(texto, esError = false) {
 function normalizar(datos) {
   const e = { ...estadoInicial(), ...datos };
   e.config = { ...estadoInicial().config, ...datos.config };
+  e.tv = { ...estadoInicial().tv, ...datos.tv };
+  if (!datos.tv) e.config.recaudadoEnTV = true;  // el pozo es parte de la pantalla nueva
   e.jugadores.forEach(j => {
     if (j.entregadas === undefined) j.entregadas = 10000 * (1 + Number(j.recompras || 0));
+    if (j.addons === undefined) j.addons = 0;
   });
   return e;
 }
@@ -113,8 +118,17 @@ function revisarVentana() {
   return false;
 }
 
+// Milisegundos que lleva corriendo el reloj del torneo, sin contar las pausas
+function tiempoJugado(e) {
+  if (!e.enMarcha || !e.guardadoEn) return e.jugado || 0;
+  const ultimo = calcularReloj(e);
+  const hasta = ultimo.terminado ? ultimo.fin : Date.now();
+  return (e.jugado || 0) + Math.max(0, hasta - e.guardadoEn);
+}
+
 function guardar() {
   if (!revisarVentana()) return;
+  estado.jugado = tiempoJugado(estado);
   // La pantalla de TV lee estos datos para saber si el reloj corre
   estado.enMarcha = enMarcha;
   if (!enMarcha) estado.finNivel = null;
@@ -355,6 +369,7 @@ async function avisarReanudacion(alCerrar) {
     'Volver a ese tiempo', '', 'Seguir así');
   if (!volver) return;
   estado.nivelActual = alCerrar.nivel;
+  estado.jugado = alCerrar.jugado;
   fijarSegundos(alCerrar.segundos);
   enMarcha = true;
   if (!idTemporizador) idTemporizador = setInterval(latido, 1000);
@@ -410,7 +425,14 @@ document.querySelectorAll('[data-min]').forEach(btn => {
 // Inicio del torneo: fichas iniciales y monto recaudado
 function torneoEmpezado() {
   return enMarcha || estado.nivelActual > 0 || relojAvanzado() || estado.conteos.length > 0
-    || estado.jugadores.some(j => !j.activo || j.recompras > 0);
+    || estado.jugadores.some(j => !j.activo || j.recompras > 0 || j.addons > 0);
+}
+
+// Lo que escribió el director o, si lo dejó vacío, lo que suman los valores de "Pantalla TV"
+function montoRecaudado(e) {
+  const sumar = campo => e.jugadores.reduce((acc, j) => acc + Number(j[campo] || 0), 0);
+  return e.config.recaudado || e.jugadores.length * e.tv.valorInscripcion
+    + sumar('recompras') * e.tv.valorReingreso + sumar('addons') * e.tv.valorAddon;
 }
 
 function ponerConfiguracion() {
@@ -418,9 +440,15 @@ function ponerConfiguracion() {
   document.getElementById('cfg-fichas').value = valorMiles(fichasIniciales);
   document.getElementById('cfg-recaudado').value = recaudado ? valorMiles(recaudado) : '';
   document.getElementById('cfg-recaudado-tv').checked = recaudadoEnTV;
+  document.getElementById('cfg-addon').value = estado.config.fichasAddon ? valorMiles(estado.config.fichasAddon) : '';
   document.getElementById('p-stack').value = valorMiles(fichasIniciales);
-  document.getElementById('cfg-ayuda').textContent = 'Las fichas iniciales se usan en cada inscripción y en cada recompra.';
+  document.getElementById('cfg-ayuda').textContent = 'Las fichas iniciales se usan en cada inscripción y en cada recompra. Si dejas vacío el monto recaudado, se calcula solo con los valores de “8. Pantalla TV”.';
 }
+
+document.getElementById('cfg-addon').addEventListener('input', e => {
+  estado.config.fichasAddon = leerMiles(e.target);
+  guardar();
+});
 
 document.getElementById('cfg-fichas').addEventListener('change', e => {
   const antes = estado.config.fichasIniciales;
@@ -446,19 +474,22 @@ document.getElementById('cfg-recaudado').addEventListener('input', e => {
 document.getElementById('cfg-recaudado-tv').addEventListener('change', e => {
   estado.config.recaudadoEnTV = e.target.checked;
   guardar();
+  dibujarConfiguracionTV();
 });
 
 document.getElementById('btn-iniciar-torneo').addEventListener('click', async () => {
   const total = estado.jugadores.length;
   if (!total) { await avisar('No hay jugadores inscritos', 'Inscribe a los jugadores en “3. Base de Jugadores” y después inicia el torneo.'); return; }
-  const { fichasIniciales, recaudado } = estado.config;
+  const { fichasIniciales } = estado.config;
+  const recaudado = estado.config.recaudado
+    || montoRecaudado({ ...estado, jugadores: estado.jugadores.map(() => ({})) });
   const resumen = `Jugadores: ${total}\nFichas iniciales: ${formatoNumero(fichasIniciales)} cada uno (${formatoNumero(fichasIniciales * total)} en total)\nRecaudado en inscripciones: ${recaudado ? `$${formatoNumero(recaudado)}` : 'sin anotar'}`;
   const aceptado = torneoEmpezado()
-    ? await confirmar('El torneo ya empezó. ¿Comenzar de nuevo?', `${resumen}\n\nTodos los inscritos vuelven a jugar con las fichas iniciales. Se borran las recompras, los eliminados y los conteos, y el reloj parte desde el nivel 1. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe INICIAR para confirmar.`, 'Comenzar de nuevo', 'INICIAR')
+    ? await confirmar('El torneo ya empezó. ¿Comenzar de nuevo?', `${resumen}\n\nTodos los inscritos vuelven a jugar con las fichas iniciales. Se borran las recompras, los add-ons, los eliminados y los conteos, y el reloj parte desde el nivel 1. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe INICIAR para confirmar.`, 'Comenzar de nuevo', 'INICIAR')
     : await confirmar('¿Iniciar el torneo?', `${resumen}\n\nTodos los inscritos quedan con las fichas iniciales y el reloj empieza a correr en el nivel 1.`, 'Iniciar torneo');
   if (!aceptado) return;
   estado.jugadores.forEach(j => {
-    Object.assign(j, { fichas: fichasIniciales, entregadas: fichasIniciales, recompras: 0, activo: true });
+    Object.assign(j, { fichas: fichasIniciales, entregadas: fichasIniciales, recompras: 0, addons: 0, activo: true });
     delete j.fichasAntes;
   });
   estado.niveles.forEach(n => { delete n.conteoOmitido; });
@@ -466,6 +497,8 @@ document.getElementById('btn-iniciar-torneo').addEventListener('click', async ()
   estado.conteos = [];
   claveConteo = '';
   asignarActivosAMesas();
+  estado.jugado = 0;
+  estado.enMarcha = false;
   estado.nivelActual = 0;
   fijarSegundos((estado.niveles[0].minutos || 15) * 60);
   enMarcha = true;
@@ -557,10 +590,13 @@ document.getElementById('input-importar').addEventListener('change', e => {
       clearInterval(idTemporizador);
       idTemporizador = null;
       estado = normalizar(datos);
+      estado.enMarcha = false;
       claveConteo = '';
       ponerConfiguracion();
+      ponerCamposTV();
       guardar();
       dibujar();
+      asegurarImagenes();
     } catch {
       avisar('Archivo no válido', 'No se pudo leer el archivo JSON.');
     }
@@ -570,11 +606,11 @@ document.getElementById('input-importar').addEventListener('change', e => {
 });
 
 document.getElementById('btn-wipe').addEventListener('click', async () => {
-  if (!await confirmar('¿Borrar todo el torneo?', `Se borrarán ${estado.jugadores.length} jugadores, las mesas, los niveles, las fichas, los conteos y el monto recaudado. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe BORRAR para confirmar.`, 'Borrar todo', 'BORRAR')) return;
+  if (!await confirmar('¿Borrar todo el torneo?', `Se borrarán ${estado.jugadores.length} jugadores, las mesas, los niveles, las fichas, los conteos y el monto recaudado. La configuración de la pantalla de TV se conserva. No se puede deshacer: exporta un respaldo antes si lo necesitas.\n\nEscribe BORRAR para confirmar.`, 'Borrar todo', 'BORRAR')) return;
   enMarcha = false;
   clearInterval(idTemporizador);
   idTemporizador = null;
-  estado = estadoInicial();
+  estado = { ...estadoInicial(), tv: estado.tv };
   claveConteo = '';
   try {
     localStorage.removeItem(CLAVE_GUARDADO);
@@ -916,6 +952,9 @@ function dibujar() {
   dibujarDenominaciones();
   dibujarConteo();
   dibujarClientes();
+  dibujarConfiguracionTV();
+  const calculado = montoRecaudado({ ...estado, config: { ...estado.config, recaudado: 0 } });
+  document.getElementById('cfg-recaudado').placeholder = calculado ? `Calculado: ${formatoNumero(calculado)}` : '';
 
   const activos = estado.jugadores.filter(j => j.activo);
   const totalFichas = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
@@ -985,10 +1024,12 @@ function dibujar() {
       <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(j.fichas)}" data-fichas="${j.id}" /></td>
       <td><input type="text" inputmode="numeric" autocomplete="off" data-miles value="${valorMiles(j.entregadas)}" data-entregadas="${j.id}" /></td>
       <td>${j.recompras}</td>
+      <td>${j.addons || 0}</td>
       <td><span class="badge ${j.activo ? 'b-green' : 'b-red'}">${j.activo ? 'Activo' : 'Eliminado'}</span></td>
       <td style="display:flex; gap:5px; flex-wrap:wrap;">
         <button class="secondary small" data-editar="${j.id}">Editar</button>
         <button class="blue small" data-recompra="${j.id}">+Recompra</button>
+        <button class="blue small" data-addon="${j.id}" ${j.activo ? '' : 'disabled'}>+Add-on</button>
         <button class="warn small" data-eliminar="${j.id}">${j.activo ? 'Eliminar' : 'Reingresar'}</button>
         <button class="danger small" data-borrar="${j.id}">Borrar</button>
       </td>
@@ -1018,6 +1059,14 @@ function dibujar() {
     btn.addEventListener('click', () => {
       const j = estado.jugadores.find(x => x.id === btn.dataset.recompra);
       if (j) { j.fichas += estado.config.fichasIniciales; j.entregadas += estado.config.fichasIniciales; j.recompras += 1; j.activo = true; asignarActivosAMesas(); guardar(); dibujar(); }
+    });
+  });
+
+  tbodyPlayers.querySelectorAll('[data-addon]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const j = estado.jugadores.find(x => x.id === btn.dataset.addon);
+      const fichas = estado.config.fichasAddon || estado.config.fichasIniciales;
+      if (j) { j.fichas += fichas; j.entregadas += fichas; j.addons = (j.addons || 0) + 1; guardar(); dibujar(); }
     });
   });
 
@@ -1135,8 +1184,9 @@ async function editarJugador(id) {
   const datos = await pedirDatos('Editar jugador', [
     { id: 'nombre', etiqueta: 'Nombre / Apodo', valor: j.nombre, obligatorio: true },
     { id: 'fichas', etiqueta: 'Fichas actuales', tipo: 'number', valor: j.fichas },
-    { id: 'entregadas', etiqueta: 'Fichas entregadas (inscripción + recompras)', tipo: 'number', valor: j.entregadas },
-    { id: 'recompras', etiqueta: 'Recompras', tipo: 'number', valor: j.recompras }
+    { id: 'entregadas', etiqueta: 'Fichas entregadas (inscripción + recompras + add-ons)', tipo: 'number', valor: j.entregadas },
+    { id: 'recompras', etiqueta: 'Recompras', tipo: 'number', valor: j.recompras },
+    { id: 'addons', etiqueta: 'Add-ons', tipo: 'number', valor: j.addons }
   ]);
   if (!datos) return;
   if (!datos.nombre) { avisar('Falta el nombre', 'El jugador no se modificó.'); return; }
@@ -1158,6 +1208,8 @@ const ERRORES_NUBE = {
   CLAVE_INCORRECTA: 'La clave no es correcta.',
   DATOS_INCOMPLETOS: 'Faltan los nombres o los apellidos.',
   DOCUMENTO_INVALIDO: 'El documento no es válido.',
+  IMAGEN_NO_EXISTE: 'Esa imagen ya no existe en la nube.',
+  LIMITE_IMAGENES: 'Ya hay 40 imágenes guardadas. Borra alguna que no uses.',
   CLIENTE_NO_EXISTE: 'Ese cliente ya no existe. Aprieta “Actualizar”.',
   PGRST202: 'Falta crear o actualizar la tabla en Supabase: ejecuta supabase/torneo_clientes.sql.',
   23505: 'Ya existe otro cliente con ese documento.',
@@ -1180,6 +1232,7 @@ async function llamarNube(funcion, datos = {}) {
   try { respuesta = texto ? JSON.parse(texto) : null; } catch {}
   if (!r.ok) {
     const error = new Error(ERRORES_NUBE[respuesta?.message] || ERRORES_NUBE[respuesta?.code] || `La nube respondió con un error (${r.status}).`);
+    error.faltaSql = respuesta?.code === 'PGRST202';
     error.claveIncorrecta = respuesta?.message === 'CLAVE_INCORRECTA';
     throw error;
   }
@@ -1203,9 +1256,12 @@ function desconectarNube(texto, esError = false) {
   nubeConectada = false;
   claveDirector = '';
   clientes = [];
+  imagenes = null;
   guardarClaveNube('');
   estadoNube(texto, esError);
   dibujarClientes();
+  estadoImagenes('Conecta la nube para subir y elegir tus logos y fondos.');
+  dibujarConfiguracionTV();
 }
 
 async function cargarClientes() {
@@ -1218,6 +1274,7 @@ async function cargarClientes() {
     guardarClaveNube(claveDirector);
     estadoNube(`Conectado • ${clientes.length} cliente(s) guardado(s)`);
     dibujarClientes();
+    if (!imagenes) cargarImagenes();
   } catch (error) {
     if (error.claveIncorrecta) desconectarNube(error.message, true);
     else estadoNube(error.message, true);
@@ -1436,6 +1493,201 @@ document.getElementById('tbody-clientes').addEventListener('click', async e => {
   }
 });
 
+// Configuración de la pantalla de TV
+const DATOS_TV = {
+  precios: 'Valores de inscripción', ronda: 'Ronda', inscripciones: 'Inscripciones', jugadores: 'Jugadores activos',
+  mesas: 'Mesas', recompras: 'Recompras', addons: 'Add-ons', conteo: 'Conteo (fichas en juego)', promedio: 'Promedio de fichas',
+  pozo: 'Pozo (monto recaudado)', hora: 'Hora', tiempo: 'Tiempo de juego', break: 'Siguiente break',
+  fichas: 'Valor de las fichas', lideres: 'Líderes en fichas'
+};
+const IMAGENES_INCLUIDAS = {
+  logo: [{ id: '', nombre: 'Sin logo' }],
+  fondo: [{ id: 'naipes', nombre: 'Naipes' }, { id: 'liso', nombre: 'Verde liso' }]
+};
+// La imagen elegida se copia en este navegador: la TV la muestra aunque se corte el internet
+const CLAVE_IMAGEN = 'torneo_holdem_es_imagen_';
+let imagenes = null;  // miniaturas de la nube; null si todavía no se cargan
+
+function imagenLocal(tipo) {
+  try {
+    const guardada = JSON.parse(localStorage.getItem(CLAVE_IMAGEN + tipo));
+    return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(guardada?.datos) ? guardada : null;
+  } catch { return null; }
+}
+
+function esIncluida(tipo, id) {
+  return IMAGENES_INCLUIDAS[tipo].some(i => i.id === id);
+}
+
+function estadoImagenes(texto, esError = false) {
+  const el = document.getElementById('imagenes-estado');
+  el.textContent = texto;
+  el.className = esError ? 'txt-error' : 'muted';
+}
+
+function ponerCamposTV() {
+  document.querySelectorAll('[data-tv]').forEach(campo => {
+    const valor = estado.tv[campo.dataset.tv];
+    campo.value = campo.matches('[data-miles]') ? (valor ? valorMiles(valor) : '') : valor;
+  });
+  document.getElementById('tvc-oscurecer').value = estado.tv.oscurecer;
+}
+
+function dibujarConfiguracionTV() {
+  const visible = id => (id === 'pozo' ? estado.config.recaudadoEnTV : !estado.tv.ocultos.includes(id));
+  const lista = document.getElementById('tvc-datos');
+  if (!lista.children.length) {
+    lista.innerHTML = Object.entries(DATOS_TV).map(([id, nombre]) =>
+      `<label class="opcion"><input type="checkbox" data-mostrar="${id}" /> ${nombre}</label>`).join('');
+  }
+  lista.querySelectorAll('[data-mostrar]').forEach(c => { c.checked = visible(c.dataset.mostrar); });
+  document.getElementById('tvc-oscurecer-valor').textContent = `${estado.tv.oscurecer}%`;
+  document.getElementById('btn-imagenes-conectar').hidden = nubeConectada;
+  document.getElementById('btn-subir-logo').disabled = !imagenes;
+  document.getElementById('btn-subir-fondo').disabled = !imagenes;
+  dibujarGaleria('logo');
+  dibujarGaleria('fondo');
+}
+
+function dibujarGaleria(tipo) {
+  const enUso = estado.tv[tipo];
+  const lista = [...IMAGENES_INCLUIDAS[tipo], ...(imagenes || []).filter(i => i.tipo === tipo)];
+  // Sin conexión no hay miniaturas, pero la que está en uso se conoce igual
+  if (!lista.some(i => i.id === enUso)) {
+    const local = imagenLocal(tipo);
+    lista.push({ id: enUso, nombre: 'La que está en uso', miniatura: local?.id === enUso ? local.datos : '', soloLocal: true });
+  }
+  document.getElementById(`galeria-${tipo}`).innerHTML = lista.map(i => `
+    <div class="galeria-item ${i.id === enUso ? 'en-uso' : ''}">
+      <div class="galeria-muestra ${tipo === 'fondo' ? 'cubrir' : ''} ${tipo === 'fondo' && esIncluida(tipo, i.id) ? `fondo-${i.id}` : ''}"
+        ${i.miniatura ? `style="background-image:url('${escapar(i.miniatura)}')"` : ''}>${i.id === '' ? '<span class="muted">Sin logo</span>' : ''}</div>
+      <strong>${escapar(i.nombre)}</strong>
+      <div class="row">
+        ${i.id === enUso ? '<span class="badge b-green">En uso</span>' : `<button type="button" class="small" data-usar="${escapar(i.id)}">Usar</button>`}
+        ${esIncluida(tipo, i.id) || i.soloLocal ? '' : `<button type="button" class="danger small" data-borrar-imagen="${escapar(i.id)}">Borrar</button>`}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function cargarImagenes() {
+  estadoImagenes('Cargando las imágenes…');
+  try {
+    imagenes = await llamarNube('torneo_imagenes_listar');
+    estadoImagenes(`Conectado • ${imagenes.length} imagen(es) guardada(s)`);
+    asegurarImagenes();
+  } catch (error) {
+    estadoImagenes(error.faltaSql ? 'Falta crear la tabla de imágenes en Supabase: ejecuta supabase/torneo_imagenes.sql y recarga la página.' : error.message, true);
+  }
+  dibujarConfiguracionTV();
+}
+
+// Deja la imagen guardada en este navegador, que es de donde la lee la TV
+async function traerImagen(tipo, id, datos = null) {
+  if (esIncluida(tipo, id) || imagenLocal(tipo)?.id === id) return;
+  const completa = datos || await llamarNube('torneo_imagenes_obtener', { p_id: id });
+  try {
+    localStorage.setItem(CLAVE_IMAGEN + tipo, JSON.stringify({ id, datos: completa }));
+  } catch {
+    throw new Error('El navegador no tiene espacio para guardar la imagen.');
+  }
+}
+
+// Si se cambió de computador, falta traer las imágenes que usa el torneo
+async function asegurarImagenes() {
+  if (!nubeConectada) return;
+  for (const tipo of ['logo', 'fondo']) {
+    try { await traerImagen(tipo, estado.tv[tipo]); } catch (error) { estadoImagenes(`No se pudo traer el ${tipo} en uso. ${error.message}`, true); }
+  }
+}
+
+async function usarImagen(tipo, id, datos = null) {
+  try {
+    await traerImagen(tipo, id, datos);
+  } catch (error) {
+    await avisar('No se pudo usar la imagen', error.message);
+    return;
+  }
+  estado.tv[tipo] = id;
+  guardar();
+  dibujarConfiguracionTV();
+}
+
+async function subirImagen(tipo, archivo) {
+  const boton = document.getElementById(`btn-subir-${tipo}`);
+  boton.disabled = true;
+  try {
+    estadoImagenes('Subiendo la imagen…');
+    const { datos, miniatura } = await prepararImagen(archivo, tipo, document.getElementById('logo-quitar-blanco').checked);
+    const nombre = archivo.name.replace(/\.[^.]+$/, '').trim().slice(0, 60).trim() || 'Sin nombre';
+    const id = await llamarNube('torneo_imagenes_subir', { p_tipo: tipo, p_nombre: nombre, p_datos: datos, p_miniatura: miniatura });
+    imagenes.push({ id, tipo, nombre, miniatura });
+    estadoImagenes(`Conectado • ${imagenes.length} imagen(es) guardada(s)`);
+    await usarImagen(tipo, id, datos);
+  } catch (error) {
+    estadoImagenes(error.message, true);
+    await avisar('No se pudo subir la imagen', error.message);
+  }
+  dibujarConfiguracionTV();
+}
+
+['logo', 'fondo'].forEach(tipo => {
+  const entrada = document.getElementById(`input-${tipo}`);
+  document.getElementById(`btn-subir-${tipo}`).addEventListener('click', () => entrada.click());
+  entrada.addEventListener('change', () => {
+    const archivo = entrada.files[0];
+    entrada.value = '';
+    if (archivo) subirImagen(tipo, archivo);
+  });
+  document.getElementById(`galeria-${tipo}`).addEventListener('click', async e => {
+    const { usar, borrarImagen } = e.target.dataset;
+    if (usar !== undefined) { usarImagen(tipo, usar); return; }
+    const imagen = imagenes?.find(i => i.id === borrarImagen);
+    if (!imagen) return;
+    const enUso = estado.tv[tipo] === imagen.id;
+    if (!await confirmar(`¿Borrar “${imagen.nombre}”?`, `Se borrará de la nube y no se puede deshacer.${enUso ? ' Es la que se está mostrando en la TV.' : ''}`, 'Borrar imagen')) return;
+    try {
+      await llamarNube('torneo_imagenes_borrar', { p_id: imagen.id });
+    } catch (error) {
+      await avisar('No se pudo borrar', error.message);
+      return;
+    }
+    imagenes = imagenes.filter(i => i !== imagen);
+    estadoImagenes(`Conectado • ${imagenes.length} imagen(es) guardada(s)`);
+    if (enUso) estado.tv[tipo] = IMAGENES_INCLUIDAS[tipo][0].id;
+    guardar();
+    dibujarConfiguracionTV();
+  });
+});
+
+document.querySelectorAll('[data-tv]').forEach(campo => {
+  campo.addEventListener('input', () => {
+    estado.tv[campo.dataset.tv] = campo.matches('[data-miles]') ? leerMiles(campo) : campo.value;
+    guardar();
+  });
+  campo.addEventListener('change', () => dibujar());
+});
+
+document.getElementById('tvc-datos').addEventListener('change', e => {
+  const id = e.target.dataset.mostrar;
+  if (id === 'pozo') {
+    estado.config.recaudadoEnTV = e.target.checked;
+    document.getElementById('cfg-recaudado-tv').checked = e.target.checked;
+  } else {
+    estado.tv.ocultos = estado.tv.ocultos.filter(x => x !== id);
+    if (!e.target.checked) estado.tv.ocultos.push(id);
+  }
+  guardar();
+});
+
+document.getElementById('tvc-oscurecer').addEventListener('input', e => {
+  estado.tv.oscurecer = Number(e.target.value);
+  document.getElementById('tvc-oscurecer-valor').textContent = `${estado.tv.oscurecer}%`;
+  guardar();
+});
+
+document.getElementById('btn-imagenes-conectar').addEventListener('click', () => document.getElementById('btn-ir-clientes').click());
+
 function iniciarNube() {
   try { claveDirector = localStorage.getItem(CLAVE_NUBE) || ''; } catch {}
   if (claveDirector) cargarClientes();
@@ -1474,6 +1726,8 @@ function dibujarPosicionesTV(e, activos) {
   const desde = mostrarConteo ? (paso % paginas) * TV_POR_PAGINA : 0;
   const visibles = orden.slice(desde, desde + TV_POR_PAGINA);
 
+  // Un conteo nuevo se muestra siempre, aunque los líderes estén ocultos
+  document.getElementById('tv-posiciones').hidden = !mostrarConteo && e.tv.ocultos.includes('lideres');
   document.getElementById('tv-titulo-lideres').textContent = mostrarConteo
     ? `Nuevo conteo${paginas > 1 ? ` (${paso % paginas + 1}/${paginas})` : ''}` : 'Líderes en fichas';
   const cambio = j => {
@@ -1486,6 +1740,51 @@ function dibujarPosicionesTV(e, activos) {
   // Filas vacías para que el panel no cambie de tamaño en la última página
   if (mostrarConteo && paginas > 1) html += '<div class="tv-lider" style="visibility:hidden">&nbsp;</div>'.repeat(TV_POR_PAGINA - visibles.length);
   document.getElementById('tv-lideres').innerHTML = html || '<div class="tv-lider">Sin jugadores inscritos.</div>';
+}
+
+function formatoDuracion(segundos, conSegundos = true) {
+  const dos = n => String(n).padStart(2, '0');
+  const h = Math.floor(segundos / 3600);
+  const m = Math.floor(segundos / 60) % 60;
+  return conSegundos ? `${h}:${dos(m)}:${dos(Math.floor(segundos % 60))}` : `${h}:${dos(m)}`;
+}
+
+function segundosHastaBreak(e, r) {
+  let total = r.segundos;
+  for (let i = r.nivel + 1; i < e.niveles.length; i += 1) {
+    if (e.niveles[i].descanso) return total;
+    total += (e.niveles[i].minutos || 15) * 60;
+  }
+  return null;
+}
+
+// Logo y fondo: solo se tocan cuando cambian, porque son imágenes pesadas
+const imagenesPuestas = {};
+function dibujarImagenesTV(e) {
+  const pantalla = document.getElementById('pantalla-tv');
+  const oscuro = Math.min(90, Math.max(0, Number(e.tv.oscurecer) || 0)) / 100;
+  pantalla.style.setProperty('--oscuro', oscuro);
+
+  if (imagenesPuestas.logo !== e.tv.logo) {
+    const local = e.tv.logo ? imagenLocal('logo') : null;
+    const lista = !e.tv.logo || local?.id === e.tv.logo;
+    const logo = document.getElementById('tv-logo');
+    logo.hidden = !e.tv.logo || !lista;
+    if (!logo.hidden) logo.src = local.datos;
+    if (lista) imagenesPuestas.logo = e.tv.logo;
+  }
+
+  const clave = `${e.tv.fondo}|${oscuro}`;
+  if (imagenesPuestas.fondo !== clave) {
+    const incluido = esIncluida('fondo', e.tv.fondo);
+    const local = incluido ? null : imagenLocal('fondo');
+    const lista = incluido || local?.id === e.tv.fondo;
+    pantalla.classList.toggle('fondo-liso', e.tv.fondo === 'liso');
+    pantalla.classList.toggle('fondo-naipes', e.tv.fondo === 'naipes' || !lista);
+    pantalla.style.backgroundImage = lista && !incluido
+      ? `linear-gradient(rgba(0, 0, 0, ${oscuro}), rgba(0, 0, 0, ${oscuro})), url("${local.datos}")` : '';
+    if (lista) imagenesPuestas.fondo = clave;
+  }
 }
 
 function dibujarTV() {
@@ -1507,34 +1806,57 @@ function dibujarTV() {
   poner('tv-ciegas-lbl', enBreak ? 'CIEGAS AL VOLVER' : 'CIEGAS');
   document.getElementById('tv-linea-siguiente').hidden = enBreak;
   document.getElementById('tv-aviso').hidden = !enBreak;
+  const nombre = e.tv.nombre || '♠ ♥ Torneo Texas Hold\'em ♦ ♣';
+  poner('tv-nombre', nombre);
+  document.getElementById('tv-nombre').style.fontSize = `min(2.6vw, 4.6vh, ${(61 / nombre.length / 0.72).toFixed(2)}vw)`;
+  poner('tv-lugar', e.tv.lugar);
+  poner('tv-precios', [['INSCRIPCIÓN', e.tv.valorInscripcion], ['REINGRESO', e.tv.valorReingreso], ['ADD-ON', e.tv.valorAddon]]
+    .filter(([, valor]) => valor).map(([nombre, valor]) => `${nombre} $${formatoNumero(valor)}`).join('  •  '));
+  document.querySelectorAll('#pantalla-tv [data-dato]').forEach(el => { el.hidden = e.tv.ocultos.includes(el.dataset.dato); });
+  dibujarImagenesTV(e);
+
+  const ahora = new Date();
+  poner('tv-hora', `${ahora.getHours() % 12 || 12}:${String(ahora.getMinutes()).padStart(2, '0')}:${String(ahora.getSeconds()).padStart(2, '0')} ${ahora.getHours() < 12 ? 'am' : 'pm'}`);
+  poner('tv-tiempo', formatoDuracion(tiempoJugado(e) / 1000, false));
+  const paraBreak = segundosHastaBreak(e, r);
+  poner('tv-break', enBreak ? 'Ahora' : paraBreak === null ? 'Sin break' : formatoDuracion(paraBreak));
+  poner('tv-ronda', e.niveles.slice(0, r.nivel + 1).filter(n => !n.descanso).length);
+  poner('tv-inscripciones', formatoNumero(e.jugadores.length));
+  poner('tv-recompras', formatoNumero(e.jugadores.reduce((acc, j) => acc + Number(j.recompras || 0), 0)));
+  poner('tv-addons', formatoNumero(e.jugadores.reduce((acc, j) => acc + Number(j.addons || 0), 0)));
   poner('tv-estado', !corriendo ? 'EN PAUSA' : enBreak ? 'DESCANSO' : 'EN JUEGO');
   document.getElementById('tv-estado').className = `tv-estado badge ${corriendo ? 'b-green' : 'b-warn'}`;
-  poner('tv-ciegas', `${formatoNumero(lvl.ciegaMenor)} / ${formatoNumero(lvl.ciegaMayor)}`);
+  const ciegas = `${formatoNumero(lvl.ciegaMenor)} / ${formatoNumero(lvl.ciegaMayor)}`;
+  poner('tv-ciegas', ciegas);
+  document.getElementById('tv-ciegas').style.fontSize = `min(5.6vw, 9.5vh, ${(48 / ciegas.length / 0.62).toFixed(2)}vw)`;
   poner('tv-ante', formatoNumero(lvl.ante));
   poner('tv-siguiente', describirNivel(sig));
 
   const activos = e.jugadores.filter(j => j.activo);
   const total = activos.reduce((acc, j) => acc + Number(j.fichas || 0), 0);
-  poner('tv-jugadores', `${activos.length} / ${e.jugadores.length}`);
+  poner('tv-jugadores', formatoNumero(activos.length));
   poner('tv-mesas', e.mesas.length);
   poner('tv-fichas', formatoNumero(total));
   poner('tv-promedio', formatoNumero(activos.length ? Math.round(total / activos.length) : 0));
 
-  document.getElementById('tv-caja-recaudado').hidden = !e.config.recaudadoEnTV || !e.config.recaudado;
-  poner('tv-recaudado', `$${formatoNumero(e.config.recaudado)}`);
+  document.getElementById('tv-caja-recaudado').hidden = !e.config.recaudadoEnTV || !montoRecaudado(e);
+  poner('tv-recaudado', `$${formatoNumero(montoRecaudado(e))}`);
 
   dibujarPosicionesTV(e, activos);
 
   const valores = e.denominaciones.filter(fichaVisible);
-  document.getElementById('tv-panel-valores').hidden = !valores.length;
-  // El tamaño depende de cuántas fichas hay y del número más largo, para que siempre quepan
-  const columnas = valores.length > 6 ? 4 : 3;
-  const tresFilas = valores.length > 8;
-  const largo = Math.max(1, ...valores.map(d => formatoNumero(d.valor).length));
+  document.getElementById('tv-panel-valores').hidden = !valores.length || e.tv.ocultos.includes('fichas');
+  // El tamaño depende del espacio libre, de cuántas fichas hay y del número más largo, para que siempre quepan
   const cajaValores = document.getElementById('tv-valores');
+  const columnas = valores.length > 6 ? 2 : 1;
+  const filas = Math.max(1, Math.ceil(valores.length / columnas));
+  const largo = Math.max(1, ...valores.map(d => formatoNumero(d.valor).length));
+  const alto = Math.min(cajaValores.clientHeight / filas, innerHeight * 0.075);
+  const anchoTexto = cajaValores.clientWidth / columnas - alto * 0.88 - innerWidth * 0.014;
   cajaValores.style.setProperty('--columnas', columnas);
-  cajaValores.style.setProperty('--ficha-tv', tresFilas ? 'min(2.9vw, 5vh)' : 'min(4.6vw, 8.2vh)');
-  cajaValores.style.setProperty('--letra', `min(${tresFilas ? '1.4vw, 2.4vh' : '1.9vw, 3.4vh'}, ${(23.5 / columnas / largo / 0.66).toFixed(2)}vw)`);
+  cajaValores.style.setProperty('--filas', filas);
+  cajaValores.style.setProperty('--alto', `${alto.toFixed(1)}px`);
+  cajaValores.style.setProperty('--letra', `${Math.min(alto * 0.6, anchoTexto / largo / 0.62).toFixed(1)}px`);
   cajaValores.innerHTML = valores
     .map(d => `<div class="tv-ficha"><div class="ficha-poker" style="--ficha:${escapar(d.color)};--detalle:${detalleFicha(d.color)}"></div><strong>${formatoNumero(d.valor)}</strong></div>`)
     .join('');
@@ -1573,7 +1895,7 @@ if (MODO_TV) {
 
   tomarControl();
   navigator.storage?.persist?.().catch(() => {});  // pide al navegador no borrar los datos
-  const alCerrar = { nivel: estado.nivelActual, segundos: estado.segundosRestantes, hora: estado.guardadoEn };
+  const alCerrar = { nivel: estado.nivelActual, segundos: estado.segundosRestantes, hora: estado.guardadoEn, jugado: estado.jugado };
   const seguiaCorriendo = Boolean(estado.enMarcha && estado.finNivel);
   if (seguiaCorriendo) {
     enMarcha = true;
@@ -1581,6 +1903,7 @@ if (MODO_TV) {
     latido();
   }
   ponerConfiguracion();
+  ponerCamposTV();
   guardar();
   dibujar();
   if (seguiaCorriendo) avisarReanudacion(alCerrar);

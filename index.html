@@ -30,6 +30,7 @@
       <button class="tab-btn" data-tab="fichas">5. Fichas</button>
       <button class="tab-btn" data-tab="conteo">6. Conteo</button>
       <button class="tab-btn" data-tab="clientes">7. Clientes</button>
+      <button class="tab-btn" data-tab="pantalla">8. Pantalla TV</button>
       <button class="blue" id="btn-tv" type="button">📺 Proyectar en TV</button>
     </nav>
   </div>
@@ -92,9 +93,13 @@
           <label for="cfg-recaudado">Monto recaudado en inscripciones ($)</label>
           <input id="cfg-recaudado" type="text" inputmode="numeric" autocomplete="off" data-miles />
         </div>
+        <div class="field" style="flex:0 1 200px;">
+          <label for="cfg-addon">Fichas por add-on</label>
+          <input id="cfg-addon" type="text" inputmode="numeric" autocomplete="off" data-miles placeholder="Igual a las iniciales" />
+        </div>
         <button type="button" id="btn-iniciar-torneo">Iniciar torneo</button>
       </div>
-      <label class="opcion"><input type="checkbox" id="cfg-recaudado-tv" /> Mostrar el monto recaudado en la TV</label>
+      <label class="opcion"><input type="checkbox" id="cfg-recaudado-tv" /> Mostrar el monto recaudado en la TV (pozo)</label>
       <p class="muted" id="cfg-ayuda" role="status" style="margin-top:8px;"></p>
     </div>
 
@@ -176,6 +181,7 @@
               <th>Fichas</th>
               <th>Entregadas</th>
               <th>Recompras</th>
+              <th>Add-ons</th>
               <th>Estado</th>
               <th>Acciones</th>
             </tr>
@@ -229,7 +235,7 @@
   <section id="view-conteo" class="view">
     <div class="card">
       <h2>Conteo de fichas de los participantes</h2>
-      <p class="muted">Anota el total de fichas de cada jugador activo. La suma debe ser igual a las fichas entregadas (inscripciones más recompras). Al guardar, los nuevos puntajes aparecen en la TV.</p>
+      <p class="muted">Anota el total de fichas de cada jugador activo. La suma debe ser igual a las fichas entregadas (inscripciones, recompras y add-ons). Al guardar, los nuevos puntajes aparecen en la TV.</p>
       <div class="conteo-resumen">
         <div><span class="muted">Entregadas</span><strong id="conteo-entregadas">0</strong></div>
         <div><span class="muted">Contadas</span><strong id="conteo-contadas">0</strong></div>
@@ -297,6 +303,72 @@
       </div>
     </div>
   </section>
+
+  <!-- 8. PANTALLA TV -->
+  <section id="view-pantalla" class="view">
+    <div class="card">
+      <h2>Encabezado de la pantalla</h2>
+      <p class="muted" style="margin-bottom:10px;">Todo lo que cambies en esta sección se ve al instante en la TV.</p>
+      <div class="row">
+        <div class="field" style="flex:1 1 300px;">
+          <label for="tvc-nombre">Nombre del torneo</label>
+          <input id="tvc-nombre" type="text" maxlength="60" autocomplete="off" placeholder="Ej: Torneo Ases del Lago" data-tv="nombre" />
+        </div>
+        <div class="field" style="flex:1 1 300px;">
+          <label for="tvc-lugar">Lugar</label>
+          <input id="tvc-lugar" type="text" maxlength="60" autocomplete="off" placeholder="Ej: Casino, ciudad" data-tv="lugar" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <div class="field">
+          <label for="tvc-inscripcion">Valor inscripción ($)</label>
+          <input id="tvc-inscripcion" type="text" inputmode="numeric" autocomplete="off" data-miles data-tv="valorInscripcion" />
+        </div>
+        <div class="field">
+          <label for="tvc-reingreso">Valor reingreso / recompra ($)</label>
+          <input id="tvc-reingreso" type="text" inputmode="numeric" autocomplete="off" data-miles data-tv="valorReingreso" />
+        </div>
+        <div class="field">
+          <label for="tvc-addon">Valor add-on ($)</label>
+          <input id="tvc-addon" type="text" inputmode="numeric" autocomplete="off" data-miles data-tv="valorAddon" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Datos que se muestran</h2>
+      <div id="tvc-datos" class="tvc-datos"></div>
+    </div>
+
+    <div class="card">
+      <h2>Imágenes en la nube</h2>
+      <div class="row" style="align-items:center;">
+        <p class="muted" id="imagenes-estado" role="status">Conecta la nube para subir y elegir tus logos y fondos.</p>
+        <button type="button" class="blue small" id="btn-imagenes-conectar">Conectar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Logo del torneo</h2>
+      <div class="row" style="align-items:center;">
+        <button type="button" id="btn-subir-logo" disabled>Subir logo</button>
+        <label class="opcion" style="margin:0;"><input type="checkbox" id="logo-quitar-blanco" checked /> Quitar el fondo blanco al subirlo</label>
+      </div>
+      <input type="file" id="input-logo" accept="image/*" hidden />
+      <div id="galeria-logo" class="galeria"></div>
+    </div>
+
+    <div class="card">
+      <h2>Fondo de la pantalla</h2>
+      <div class="row" style="align-items:center;">
+        <button type="button" id="btn-subir-fondo" disabled>Subir fondo</button>
+        <label class="opcion" style="margin:0;" for="tvc-oscurecer">Oscurecer el fondo
+          <input type="range" id="tvc-oscurecer" min="0" max="90" step="5" /> <span id="tvc-oscurecer-valor"></span></label>
+      </div>
+      <input type="file" id="input-fondo" accept="image/*" hidden />
+      <div id="galeria-fondo" class="galeria"></div>
+    </div>
+  </section>
 </main>
 
 <!-- VENTANA DE ADVERTENCIA (no detiene el reloj ni la TV) -->
@@ -349,38 +421,53 @@
 <!-- PANTALLA PROYECTADA EN TV (se abre con #tv) -->
 <div id="pantalla-tv">
   <div class="tv-top">
-    <span>♠ ♥ Torneo Texas Hold'em ♦ ♣</span>
-    <button id="tv-completa" class="secondary" type="button">Pantalla completa</button>
-    <span class="tv-estado badge b-warn" id="tv-estado">EN PAUSA</span>
+    <div><span class="tv-estado badge b-warn" id="tv-estado">EN PAUSA</span></div>
+    <div class="tv-titulo">
+      <h1 id="tv-nombre"></h1>
+      <p id="tv-lugar"></p>
+      <p id="tv-precios" data-dato="precios"></p>
+    </div>
+    <div style="text-align:right;"><button id="tv-completa" class="secondary" type="button">Pantalla completa</button></div>
+  </div>
+  <div class="tv-datos">
+    <div data-dato="ronda"><div class="tv-lbl">RONDA</div><div class="tv-val" id="tv-ronda">1</div></div>
+    <div data-dato="inscripciones"><div class="tv-lbl">INSCRIPCIONES</div><div class="tv-val" id="tv-inscripciones">0</div></div>
+    <div data-dato="jugadores"><div class="tv-lbl">JUGADORES</div><div class="tv-val" id="tv-jugadores">0</div></div>
+    <div data-dato="mesas"><div class="tv-lbl">MESAS</div><div class="tv-val" id="tv-mesas">0</div></div>
+    <div data-dato="recompras"><div class="tv-lbl">RECOMPRAS</div><div class="tv-val" id="tv-recompras">0</div></div>
+    <div data-dato="addons"><div class="tv-lbl">ADD-ONS</div><div class="tv-val" id="tv-addons">0</div></div>
+    <div data-dato="conteo"><div class="tv-lbl">CONTEO</div><div class="tv-val" id="tv-fichas">0</div></div>
+    <div data-dato="promedio"><div class="tv-lbl">PROMEDIO</div><div class="tv-val" id="tv-promedio">0</div></div>
+    <div id="tv-caja-recaudado" hidden><div class="tv-lbl">POZO</div><div class="tv-val" id="tv-recaudado">$0</div></div>
   </div>
   <div class="tv-centro">
     <div class="tv-nivel" id="tv-nivel">Nivel 1</div>
     <div class="tv-reloj" id="tv-reloj">00:00</div>
     <div class="tv-barra"><div id="tv-progreso"></div></div>
     <div class="tv-ciegas">
-      <div><div class="tv-lbl" id="tv-ciegas-lbl">CIEGAS</div><div class="tv-val" id="tv-ciegas">—</div></div>
-      <div><div class="tv-lbl">ANTE</div><div class="tv-val" id="tv-ante">—</div></div>
+      <div class="tv-lbl" id="tv-ciegas-lbl">CIEGAS</div>
+      <div class="tv-val" id="tv-ciegas">—</div>
+      <div class="tv-linea-ante">Ante: <strong id="tv-ante">—</strong></div>
     </div>
-    <div class="tv-siguiente" id="tv-linea-siguiente">Siguiente nivel: <strong id="tv-siguiente">—</strong></div>
-    <div class="tv-aviso" id="tv-aviso" hidden>Conteo de fichas: deja tus fichas en la mesa</div>
+    <div class="tv-abajo">
+      <div class="tv-siguiente" id="tv-linea-siguiente"><div class="tv-lbl">SGTE. CIEGA</div><strong id="tv-siguiente">—</strong></div>
+      <div class="tv-aviso" id="tv-aviso" hidden>Conteo de fichas: deja tus fichas en la mesa</div>
+      <div class="tv-posiciones" id="tv-posiciones">
+        <h2 id="tv-titulo-lideres">Líderes en fichas</h2>
+        <div id="tv-lideres"></div>
+      </div>
+    </div>
   </div>
   <div class="tv-lateral">
-    <h2 id="tv-titulo-lideres">Líderes en fichas</h2>
-    <div id="tv-lideres"></div>
-    <div id="tv-panel-valores">
-      <h2>Valor de las fichas</h2>
-      <div id="tv-valores"></div>
-    </div>
-  </div>
-  <div class="tv-datos">
-    <div><div class="tv-val" id="tv-jugadores">0</div><div class="tv-lbl">Jugadores activos</div></div>
-    <div><div class="tv-val" id="tv-mesas">0</div><div class="tv-lbl">Mesas</div></div>
-    <div><div class="tv-val" id="tv-fichas">0</div><div class="tv-lbl">Fichas en juego</div></div>
-    <div><div class="tv-val" id="tv-promedio">0</div><div class="tv-lbl">Promedio de fichas</div></div>
-    <div id="tv-caja-recaudado" hidden><div class="tv-val" id="tv-recaudado">$0</div><div class="tv-lbl">Recaudado</div></div>
+    <img id="tv-logo" alt="" hidden />
+    <div class="tv-dato" data-dato="hora"><div class="tv-lbl">HORA</div><div class="tv-val" id="tv-hora">—</div></div>
+    <div class="tv-dato" data-dato="tiempo"><div class="tv-lbl">TIEMPO DE JUEGO</div><div class="tv-val" id="tv-tiempo">0:00</div></div>
+    <div class="tv-dato" data-dato="break"><div class="tv-lbl">SGTE. BREAK</div><div class="tv-val" id="tv-break">—</div></div>
+    <div id="tv-panel-valores"><div id="tv-valores"></div></div>
   </div>
 </div>
 
+<script src="imagenes.js"></script>
 <script src="importar.js"></script>
 <script src="script.js"></script>
 </body>
