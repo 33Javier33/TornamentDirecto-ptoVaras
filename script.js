@@ -644,6 +644,67 @@ function balancearMesas(mezclar = false) {
   estado.mesas = mesas;
 }
 
+// Abre una mesa vacía con el primer número que esté libre
+function abrirMesa() {
+  let id = 1;
+  while (estado.mesas.some(m => m.id === id)) id += 1;
+  const mesa = { id, asientos: [] };
+  estado.mesas.push(mesa);
+  estado.mesas.sort((a, b) => a.id - b.id);
+  return mesa;
+}
+
+function moverJugador(jugadorId, destinoId) {
+  const j = estado.jugadores.find(x => x.id === jugadorId);
+  const origen = estado.mesas.find(m => m.asientos.includes(jugadorId));
+  if (!j || !origen) return;
+  const destino = destinoId === 'nueva' ? abrirMesa() : estado.mesas.find(m => m.id === Number(destinoId));
+  if (!destino || destino === origen || destino.asientos.length >= MAX_ASIENTOS) return;
+  origen.asientos = origen.asientos.filter(id => id !== jugadorId);
+  destino.asientos.push(jugadorId);
+  estado.mesas = estado.mesas.filter(m => m.asientos.length > 0);
+  guardar();
+  dibujar();
+  avisarMesas(`${j.nombre} pasó a la Mesa ${destino.id}, asiento ${destino.asientos.length}.${origen.asientos.length ? '' : ` La Mesa ${origen.id} quedó vacía y se eliminó.`}`);
+}
+
+function avisarMesas(texto) {
+  document.getElementById('mesas-aviso').textContent = texto;
+}
+
+async function eliminarMesa(mesaId) {
+  const mesa = estado.mesas.find(m => m.id === mesaId);
+  const otras = estado.mesas.filter(m => m !== mesa);
+  if (!mesa || !otras.length) return;
+  const libres = otras.reduce((acc, m) => acc + MAX_ASIENTOS - m.asientos.length, 0);
+  if (libres < mesa.asientos.length) {
+    await avisar(`Todavía no se puede eliminar la Mesa ${mesa.id}`, `Tiene ${mesa.asientos.length} jugadores y en las otras mesas ${libres === 1 ? 'queda 1 asiento libre' : `quedan ${libres} asientos libres`}.`);
+    return;
+  }
+  // Cada jugador va a la mesa que en ese momento tenga menos
+  const cupos = otras.map(m => ({ mesa: m, total: m.asientos.length }));
+  const cambios = mesa.asientos.map(id => {
+    const cupo = cupos.reduce((menor, c) => (c.total < menor.total ? c : menor));
+    cupo.total += 1;
+    return { id, destino: cupo.mesa, asiento: cupo.total, nombre: estado.jugadores.find(j => j.id === id)?.nombre || '' };
+  });
+  const lista = cambios.map(c => `• ${c.nombre} → Mesa ${c.destino.id}, asiento ${c.asiento}`).join('\n');
+  if (!await confirmar(`¿Eliminar la Mesa ${mesa.id}?`, `Sus jugadores siguen en el torneo con sus fichas y se cambian así:\n${lista}`, 'Eliminar mesa')) return;
+  cambios.forEach(c => c.destino.asientos.push(c.id));
+  estado.mesas = estado.mesas.filter(m => m !== mesa);
+  guardar();
+  dibujar();
+  avisarMesas(`Mesa ${mesa.id} eliminada. ${cambios.map(c => `${c.nombre} → Mesa ${c.destino.id}, asiento ${c.asiento}`).join(' • ')}`);
+}
+
+document.getElementById('tables-container').addEventListener('change', e => {
+  if (e.target.dataset.moverJugador) moverJugador(e.target.dataset.moverJugador, e.target.value);
+});
+
+document.getElementById('tables-container').addEventListener('click', e => {
+  if (e.target.dataset.eliminarMesa) eliminarMesa(Number(e.target.dataset.eliminarMesa));
+});
+
 function asignarActivosAMesas() {
   const setActivos = new Set(estado.jugadores.filter(j => j.activo).map(j => j.id));
   const sentados = new Set();
@@ -656,8 +717,7 @@ function asignarActivosAMesas() {
   sinMesa.forEach(id => {
     let destino = estado.mesas.find(m => m.asientos.length < MAX_ASIENTOS);
     if (!destino) {
-      destino = { id: estado.mesas.length + 1, asientos: [] };
-      estado.mesas.push(destino);
+      destino = abrirMesa();
     }
     destino.asientos.push(id);
   });
@@ -669,6 +729,7 @@ document.getElementById('btn-balance').addEventListener('click', async () => {
   balancearMesas(true);
   guardar();
   dibujar();
+  avisarMesas('');
 });
 
 // Niveles
@@ -988,6 +1049,14 @@ function dibujar() {
   const resumen = document.getElementById('table-summary');
   resumen.textContent = `${activos.length} jugadores activos en ${estado.mesas.length} mesa(s). Capacidad máxima: ${MAX_ASIENTOS} asientos por mesa.`;
 
+  // Avisa cuando los jugadores que quedan caben en menos mesas
+  const necesarias = Math.ceil(activos.length / MAX_ASIENTOS);
+  const menor = estado.mesas.reduce((a, m) => (!a || m.asientos.length < a.asientos.length ? m : a), null);
+  const sugerencia = document.getElementById('mesas-sugerencia');
+  sugerencia.hidden = estado.mesas.length <= necesarias;
+  sugerencia.textContent = sugerencia.hidden ? ''
+    : `Los ${activos.length} jugadores caben en ${necesarias} mesa(s): puedes eliminar la Mesa ${menor.id}, que tiene ${menor.asientos.length}.`;
+
   const contenedor = document.getElementById('tables-container');
   contenedor.innerHTML = '';
   estado.mesas.forEach(m => {
@@ -1000,6 +1069,11 @@ function dibujar() {
         <div class="seat-item">
           <span><strong>Asiento ${idx + 1}:</strong> ${escapar(j.nombre)}</span>
           <span class="badge b-blue">${formatoNumero(j.fichas)}</span>
+          <select data-mover-jugador="${escapar(j.id)}" aria-label="Mover a ${escapar(j.nombre)} a otra mesa">
+            <option value="">Mover a…</option>
+            ${estado.mesas.filter(x => x !== m).map(x => `<option value="${x.id}" ${x.asientos.length >= MAX_ASIENTOS ? 'disabled' : ''}>Mesa ${x.id} (${x.asientos.length >= MAX_ASIENTOS ? 'llena' : `${x.asientos.length}/${MAX_ASIENTOS}`})</option>`).join('')}
+            ${m.asientos.length > 1 ? '<option value="nueva">Mesa nueva</option>' : ''}
+          </select>
         </div>
       `;
     }).join('');
@@ -1007,7 +1081,10 @@ function dibujar() {
     tarjeta.innerHTML = `
       <div class="poker-head">
         <h3>Mesa ${m.id}</h3>
-        <span class="badge ${m.asientos.length === MAX_ASIENTOS ? 'b-warn' : 'b-green'}">${m.asientos.length}/${MAX_ASIENTOS} asientos</span>
+        <div class="row">
+          <span class="badge ${m.asientos.length === MAX_ASIENTOS ? 'b-warn' : 'b-green'}">${m.asientos.length}/${MAX_ASIENTOS} asientos</span>
+          ${estado.mesas.length > 1 ? `<button type="button" class="danger small" data-eliminar-mesa="${m.id}">Eliminar mesa</button>` : ''}
+        </div>
       </div>
       ${asientosHtml}
     `;
