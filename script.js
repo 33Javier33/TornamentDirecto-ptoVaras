@@ -513,35 +513,110 @@ function inscribirJugador(nombre, clienteId = null) {
   const jugador = { id: nuevoId(), nombre, fichas, entregadas: fichas, recompras: 0, activo: true };
   if (clienteId) jugador.clienteId = clienteId;
   estado.jugadores.push(jugador);
-  document.getElementById('p-name').value = '';
+  ['p-name', 'p-apellidos', 'p-documento'].forEach(id => { document.getElementById(id).value = ''; });
+  avisarJugador(`${nombre} quedó inscrito.`);
   asignarActivosAMesas();
   guardar();
   dibujar();
   document.getElementById('p-name').focus();
+  return jugador;
+}
+
+function avisarJugador(texto, esError = false) {
+  const el = document.getElementById('jugador-aviso');
+  el.textContent = texto;
+  el.className = esError ? 'txt-error' : 'txt-ok';
+}
+
+function leerFormularioJugador() {
+  const valor = id => document.getElementById(id).value.trim();
+  return { nombres: valor('p-name'), apellidos: valor('p-apellidos'), tipo: valor('p-tipo'), documento: valor('p-documento') };
+}
+
+// Con documento: si ya es cliente se inscribe; si no, se registra como cliente y se inscribe
+async function inscribirConDocumento(d) {
+  const documento = normalizarDocumento(d.tipo, d.documento);
+  if (!documento) {
+    avisarJugador(d.tipo === 'rut' ? 'El RUT no es válido: revisa los números y el dígito verificador.' : 'El número de documento no es válido.', true);
+    return;
+  }
+  const mismo = c => c.tipo_documento === d.tipo && c.documento === documento;
+  const conocido = clientes.find(mismo);
+  const pendiente = leerPendientes().find(mismo);
+  if ((conocido && estaInscrito(conocido)) || (pendiente && estado.jugadores.some(j => j.id === pendiente.jugadorId))) {
+    avisarJugador('Ese documento ya está inscrito en el torneo.', true);
+    return;
+  }
+  if (conocido) { inscribirCliente(conocido); return; }
+  if (!d.nombres || !d.apellidos) {
+    avisarJugador(`${nubeConectada ? 'Ese documento no está en tus clientes. ' : ''}Escribe también el nombre y el apellido.`, true);
+    return;
+  }
+  const nuevo = { nombres: d.nombres, apellidos: d.apellidos, tipo_documento: d.tipo, documento };
+  if (nubeConectada) {
+    const boton = document.querySelector('#form-player [type=submit]');
+    boton.disabled = true;
+    try {
+      const cliente = await llamarNube('torneo_clientes_guardar', {
+        p_id: null, p_nombres: d.nombres, p_apellidos: d.apellidos, p_tipo_documento: d.tipo, p_documento: documento, p_telefono: '', p_nota: ''
+      });
+      await cargarClientes();
+      inscribirCliente(cliente);
+      avisarJugador(`${d.nombres} ${d.apellidos} quedó inscrito y guardado en tus clientes.`);
+      return;
+    } catch (error) {
+      if (!error.sinConexion) { avisarJugador(error.message, true); return; }
+    } finally {
+      boton.disabled = false;
+    }
+  }
+  // Sin nube juega igual, y queda en espera para guardarse como cliente al conectar
+  const jugador = inscribirJugador(nombreParaTorneo(nuevo));
+  guardarPendientes([...leerPendientes().filter(c => !mismo(c)), { ...nuevo, jugadorId: jugador.id }]);
+  dibujarSugerencias();
+  avisarJugador(`${d.nombres} ${d.apellidos} quedó inscrito. Se guardará en tus clientes cuando conectes la nube.`);
 }
 
 document.getElementById('form-player').addEventListener('submit', e => {
   e.preventDefault();
-  const texto = document.getElementById('p-name').value.trim();
-  if (!texto) return;
+  const d = leerFormularioJugador();
+  if (d.documento) { inscribirConDocumento(d); return; }
+  const texto = `${d.nombres} ${d.apellidos}`.trim();
+  if (!texto) { avisarJugador('Escribe el nombre, el apellido y el documento del jugador.', true); return; }
   if (!nubeConectada) { inscribirJugador(texto); return; }
   // Con una sola coincidencia, Enter la agrega; si hay más, hay que elegir
   const opciones = document.querySelectorAll('#sugerencias button:not(:disabled)');
   const encontrados = document.querySelectorAll('#sugerencias [data-elegir]:not(:disabled)');
   if (encontrados.length === 1) encontrados[0].click();
+  else if (d.apellidos && !document.querySelector('#sugerencias [data-elegir]')) inscribirJugador(texto);
   else opciones[0]?.focus();
 });
 
 document.getElementById('p-name').addEventListener('input', e => {
   // Si se está escribiendo un RUT, se completa con puntos y guion
   if (/^\d[\d.-]*k?$/i.test(e.target.value)) formatearCampo(e.target, formatearRut);
+  avisarJugador('');
   dibujarSugerencias();
 });
+
+document.getElementById('p-apellidos').addEventListener('input', () => { avisarJugador(''); dibujarSugerencias(); });
+
+function ajustarDocumentoJugador() {
+  const campo = document.getElementById('p-documento');
+  const esRut = document.getElementById('p-tipo').value === 'rut';
+  campo.placeholder = esRut ? '11.333.555-k' : '';
+  if (esRut) formatearCampo(campo, formatearRut);
+  avisarJugador('');
+  dibujarSugerencias();
+}
+document.getElementById('p-tipo').addEventListener('change', ajustarDocumentoJugador);
+document.getElementById('p-documento').addEventListener('input', ajustarDocumentoJugador);
 
 document.getElementById('sugerencias').addEventListener('click', e => {
   const boton = e.target.closest('button');
   if (!boton) return;
-  const texto = document.getElementById('p-name').value.trim();
+  const { nombres, apellidos } = leerFormularioJugador();
+  const texto = `${nombres} ${apellidos}`.trim();
   if (boton.dataset.elegir) inscribirCliente(clientes.find(c => c.id === boton.dataset.elegir));
   else if (boton.dataset.accion === 'registrar') registrarCliente(texto, true);
   else inscribirJugador(texto);
@@ -1160,6 +1235,7 @@ function dibujar() {
       const j = estado.jugadores.find(x => x.id === btn.dataset.borrar);
       if (!j || !await confirmar(`¿Borrar a ${j.nombre}?`, 'Se borrará por completo, con sus fichas y recompras, y no se puede deshacer.\nSi ya jugó y perdió, usa “Eliminar”: así sus fichas siguen contando en el control.', 'Borrar jugador')) return;
       estado.jugadores = estado.jugadores.filter(x => x.id !== btn.dataset.borrar);
+      guardarPendientes(leerPendientes().filter(c => c.jugadorId !== btn.dataset.borrar));
       asignarActivosAMesas();
       guardar();
       dibujar();
@@ -1302,7 +1378,9 @@ async function llamarNube(funcion, datos = {}) {
       body: JSON.stringify({ p_clave: claveDirector, ...datos })
     });
   } catch {
-    throw new Error('Sin conexión con la nube. Revisa el internet.');
+    const error = new Error('Sin conexión con la nube. Revisa el internet.');
+    error.sinConexion = true;
+    throw error;
   }
   const texto = await r.text();
   let respuesta = null;
@@ -1341,12 +1419,47 @@ function desconectarNube(texto, esError = false) {
   dibujarConfiguracionTV();
 }
 
+// Clientes inscritos sin conexión: esperan en este computador hasta conectar la nube
+const CLAVE_PENDIENTES = 'torneo_holdem_es_clientes_pendientes';
+
+function leerPendientes() {
+  try { return JSON.parse(localStorage.getItem(CLAVE_PENDIENTES)) || []; } catch { return []; }
+}
+
+function guardarPendientes(lista) {
+  try {
+    if (lista.length) localStorage.setItem(CLAVE_PENDIENTES, JSON.stringify(lista));
+    else localStorage.removeItem(CLAVE_PENDIENTES);
+  } catch {}
+}
+
+async function listarClientes() {
+  return (await llamarNube('torneo_clientes_listar')).map(c => ({
+    ...c, nombres: c.nombres ?? c.nombre, apellidos: c.apellidos ?? '', tipo_documento: c.tipo_documento ?? 'rut', documento: c.documento ?? ''
+  }));
+}
+
+async function subirPendientes() {
+  const pendientes = leerPendientes();
+  if (!pendientes.length) return;
+  await llamarNube('torneo_clientes_importar', { p_clientes: pendientes.map(({ jugadorId, ...c }) => c) });
+  clientes = await listarClientes();
+  const enNube = p => clientes.find(c => c.tipo_documento === p.tipo_documento && c.documento === p.documento);
+  pendientes.forEach(p => {
+    const cliente = enNube(p);
+    const jugador = estado.jugadores.find(j => j.id === p.jugadorId);
+    if (cliente && jugador && !estaInscrito(cliente)) jugador.clienteId = cliente.id;
+  });
+  guardar();
+  // Solo se quitan los que ya se ven en la nube; lo inscrito mientras tanto sigue en espera
+  guardarPendientes(leerPendientes().filter(p => !enNube(p)));
+}
+
 async function cargarClientes() {
   estadoNube('Conectando con la nube…');
   try {
-    clientes = (await llamarNube('torneo_clientes_listar')).map(c => ({
-      ...c, nombres: c.nombres ?? c.nombre, apellidos: c.apellidos ?? '', tipo_documento: c.tipo_documento ?? 'rut', documento: c.documento ?? ''
-    }));
+    clientes = await listarClientes();
+    await subirPendientes();
     nubeConectada = true;
     guardarClaveNube(claveDirector);
     estadoNube(`Conectado • ${clientes.length} cliente(s) guardado(s)`);
@@ -1405,9 +1518,12 @@ function inscribirCliente(c) {
 }
 
 function dibujarSugerencias() {
-  const texto = document.getElementById('p-name').value.trim();
+  const d = leerFormularioJugador();
+  const texto = `${d.nombres} ${d.apellidos} ${d.documento}`.trim();
   const caja = document.getElementById('sugerencias');
   document.getElementById('ayuda-buscar').hidden = nubeConectada;
+  const enEspera = leerPendientes().length;
+  document.getElementById('ayuda-buscar-texto').textContent = `La lista de clientes no está conectada, pero puedes inscribir igual. Con documento, el jugador se guardará en tus clientes cuando la conectes.${enEspera ? ` En espera: ${enEspera}.` : ''}`;
   caja.hidden = !nubeConectada || !texto;
   if (caja.hidden) { caja.innerHTML = ''; return; }
   const encontrados = buscarClientes(texto);
@@ -1419,8 +1535,9 @@ function dibujarSugerencias() {
     </button>`;
   }).join('')
     + (encontrados.length > 8 ? `<p class="muted" style="padding:8px 12px;">Hay ${encontrados.length - 8} más. Sigue escribiendo para filtrar.</p>` : '')
-    + `<button type="button" class="registrar" data-accion="registrar">+ Registrar cliente nuevo “${escapar(texto)}”</button>`
-    + `<button type="button" data-accion="solo-nombre"><span>Inscribir “${escapar(texto)}” sin registrarlo</span></button>`;
+    + (d.apellidos || d.documento ? '' : `<button type="button" class="registrar" data-accion="registrar">+ Registrar cliente nuevo “${escapar(texto)}”</button>`)
+    + (d.documento ? '' : `<button type="button" data-accion="solo-nombre"><span>Inscribir “${escapar(texto)}” sin registrarlo</span></button>`);
+  caja.hidden = !caja.innerHTML;
 }
 
 function pedirCliente(titulo, c = {}) {
@@ -1543,6 +1660,10 @@ document.getElementById('form-nube').addEventListener('submit', e => {
   claveDirector = campo.value;
   campo.value = '';
   cargarClientes();
+});
+
+document.getElementById('nube-ver-clave').addEventListener('change', e => {
+  document.getElementById('nube-clave').type = e.target.checked ? 'text' : 'password';
 });
 
 document.getElementById('btn-ir-clientes').addEventListener('click', () => {

@@ -148,18 +148,35 @@
       <h2>Agregar jugador al torneo</h2>
       <form id="form-player" class="row">
         <div class="field">
-          <label for="p-name">Nombre, apellido o RUT *</label>
-          <input id="p-name" type="text" placeholder="Escribe para buscar entre tus clientes" autocomplete="off" required />
+          <label for="p-name">Nombre</label>
+          <input id="p-name" type="text" maxlength="100" autocomplete="off" />
         </div>
-        <div class="field" style="flex:0 0 160px;">
+        <div class="field">
+          <label for="p-apellidos">Apellido</label>
+          <input id="p-apellidos" type="text" maxlength="100" autocomplete="off" />
+        </div>
+        <div class="field" style="flex:0 1 170px;">
+          <label for="p-tipo">Tipo de documento</label>
+          <select id="p-tipo">
+            <option value="rut">RUT chileno</option>
+            <option value="pasaporte">Pasaporte</option>
+            <option value="extranjero">Identificación extranjera</option>
+          </select>
+        </div>
+        <div class="field" style="flex:0 1 170px;">
+          <label for="p-documento">N° de RUT / pasaporte</label>
+          <input id="p-documento" type="text" maxlength="40" autocomplete="off" placeholder="11.333.555-k" />
+        </div>
+        <div class="field" style="flex:0 0 120px;">
           <label for="p-stack">Fichas iniciales</label>
           <input id="p-stack" type="text" inputmode="numeric" autocomplete="off" data-miles />
         </div>
         <button type="submit">+ Inscribir</button>
       </form>
+      <p id="jugador-aviso" role="status" style="font-size:0.86rem; font-weight:700; margin-top:8px;"></p>
       <div id="sugerencias" class="sugerencias" hidden></div>
       <div class="row" id="ayuda-buscar" style="margin-top:8px; align-items:center;">
-        <p class="muted">Para buscar entre tus clientes, conecta la nube. Sin conexión puedes inscribir solo con el nombre.</p>
+        <p class="muted" id="ayuda-buscar-texto"></p>
         <button type="button" class="blue small" id="btn-ir-clientes">Conectar</button>
       </div>
       <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
@@ -274,13 +291,15 @@
   <section id="view-clientes" class="view">
     <div class="card">
       <h2>Clientes guardados en la nube</h2>
-      <p class="muted" id="nube-estado" role="status">Escribe la clave del director para conectar.</p>
+      <p class="muted">Es la lista de tus jugadores habituales, para no escribirlos de nuevo en cada torneo. Como guarda nombres y RUT, está protegida con una clave: así nadie más puede verla aunque entre a esta página. Se escribe una sola vez y este computador la recuerda.</p>
+      <p class="muted" id="nube-estado" role="status" style="margin-top:8px;">Escribe la clave para conectar.</p>
       <form id="form-nube" class="row" style="margin-top:10px;">
         <div class="field" style="flex:0 1 260px;">
           <label for="nube-clave">Clave del director</label>
           <input id="nube-clave" type="password" autocomplete="off" required />
         </div>
         <button type="submit" class="blue">Conectar</button>
+        <label class="opcion" style="margin:0 0 9px;"><input type="checkbox" id="nube-ver-clave" /> Mostrar la clave</label>
       </form>
       <div id="nube-panel" hidden>
         <div class="row" style="margin:10px 0;">
